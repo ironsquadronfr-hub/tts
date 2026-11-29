@@ -180,6 +180,9 @@ function spawnMapFromCartridge(selectedCartridge, onDone)
     ga_event("Game", "spawnMapFromCartridge", selectedCartridge.getName())
     clearZones()
     changeBattlefieldTint(selectedCartridge.getTable("battlefieldTint"))
+    -- the pieces this load takes out are placed by it, not as pulled by hand
+    local drainedGUID = selectedCartridge.getGUID()
+    cartridgesBeingDrained[drainedGUID] = true
     mapDeployGeneration = mapDeployGeneration + 1
     local generation = mapDeployGeneration
     -- getQuantity, not #getObjects(): a bag just spawned already knows how
@@ -212,6 +215,7 @@ function spawnMapFromCartridge(selectedCartridge, onDone)
     -- it up in place of the player's own. `abandoned` tells the caller not to
     -- touch the screen, which by then belongs to whoever took over.
     local function finish(abandoned)
+      cartridgesBeingDrained[drainedGUID] = nil
       mapRuleHide()
       if onDone ~= nil then onDone(abandoned) end
     end
@@ -270,12 +274,77 @@ function clearMap()
     if #objectsInZone > 0 then
         --If it isn't empty, we use a for loop to look at each entry in the list
         for _, object in ipairs(objectsInZone) do
-            -- destroy object
-            if object ~= battlefieldTable then
+            -- destroy object, but a piece pulled out of a cartridge by hand
+            -- goes back into it: the cartridge must not lose it to a clear
+            if object ~= battlefieldTable and not returnMapPiece(object) then
                 destroyObject(object)
             end
         end
     end
+end
+
+-- PIECES PULLED OUT OF A CARTRIDGE BY HAND
+-- A map piece carries its place on the map in its own script. Pulled out of a
+-- cartridge by hand, it goes to that place at once, locked, as a load
+-- would put it, and keeps its script so it can go back in. It is tagged with
+-- the cartridge it came from: clearing the table (Clear map, or any map load)
+-- puts it back in there rather than destroying it, so a cartridge never loses
+-- a piece to a clear. Nothing else of the cartridge is touched, and the pieces
+-- a load takes out itself are left to the load (cartridgesBeingDrained).
+MAP_PIECE_TAG = "mapPieceOf:"
+cartridgesBeingDrained = {}
+
+function isMapCartridge(obj)
+    return obj ~= nil and obj.type == "Bag" and obj.getTable("battlefieldTint") ~= nil
+end
+
+function mapPieceLeftCartridge(container, obj)
+    if not isMapCartridge(container) or isMapCartridge(obj) then return end
+    if cartridgesBeingDrained[container.getGUID()] then return end
+    dropMapPieceTags(obj)
+    obj.addTag(MAP_PIECE_TAG .. container.getGUID())
+    -- Its script answers once it has spawned. The map packs save their
+    -- pieces locked, and a locked piece pulled out stays held over the
+    -- cartridge, never following the hand nor dropped (measured 30/11/2026):
+    -- it is let go of and put in place at once.
+    Wait.condition(function()
+        if obj.isDestroyed() then return end
+        local pos, rot = obj.getTable("position"), obj.getTable("rotation")
+        if pos == nil or rot == nil then return end
+        if obj.held_by_color then obj.drop() end
+        obj.setPosition(pos)
+        obj.setRotation(rot)
+        obj.setLock(true)
+    end, function()
+        return obj.isDestroyed() or not obj.spawning
+    end, 10)
+end
+
+-- The tag a piece pulled out by hand carries, and the cartridge it names.
+function mapPieceTag(obj)
+    for _, tag in ipairs(obj.getTags()) do
+        if tag:find(MAP_PIECE_TAG, 1, true) == 1 then
+            return tag, tag:sub(#MAP_PIECE_TAG + 1)
+        end
+    end
+end
+
+function dropMapPieceTags(obj)
+    local tag = mapPieceTag(obj)
+    while tag do
+        obj.removeTag(tag)
+        tag = mapPieceTag(obj)
+    end
+end
+
+-- true when the piece went back into its cartridge, as it came out of it
+function returnMapPiece(obj)
+    local tag, guid = mapPieceTag(obj)
+    local cartridge = guid and getObjectFromGUID(guid)
+    if not isMapCartridge(cartridge) then return false end
+    obj.removeTag(tag)
+    cartridge.putObject(obj)
+    return true
 end
 
 function prepareToSave()
@@ -340,18 +409,33 @@ end
 function logObj(selectedObjs)
     for _, obj in pairs(selectedObjs) do
         if keptInCartridge(obj) then
+            dropMapPieceTags(obj)
             local objLuaScript = getLuaScriptData(obj)
-
-            if string.len(obj.getLuaScript()) > 5 then
+            -- The new place goes on top of the piece's own script, so the
+            -- places of earlier saves must go: run last, an old one wins.
+            -- The old computer never took them out, and the Workshop's map
+            -- packs carry pieces with four or five of them.
+            local own = withoutSavedPlace(obj.getLuaScript())
+            if string.len(own) > 5 then
                 objLuaScript = objLuaScript .. "\nscripted = true"
-            else
-                objLuaScript = objLuaScript
             end
-            obj.setLuaScript(objLuaScript.."\n"..obj.getLuaScript())
+            obj.setLuaScript(objLuaScript.."\n"..own)
 
             dataCartridge.putObject(obj)
         end
     end
+end
+
+-- A piece's script without the lines a map save writes in it.
+function withoutSavedPlace(script)
+    local kept = {}
+    for line in ((script or "") .. "\n"):gmatch("([^\n]*)\n") do
+        if not (line:find("^position = {[^}]*}%s*$") or line:find("^rotation = {[^}]*}%s*$")
+                or line:find("^scripted = true%s*$")) then
+            kept[#kept + 1] = line
+        end
+    end
+    return (table.concat(kept, "\n"):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 function getLuaScriptData(targetObj)

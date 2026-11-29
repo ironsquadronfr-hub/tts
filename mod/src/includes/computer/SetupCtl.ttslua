@@ -84,6 +84,7 @@ ADVANTAGE_TOKEN_NAMES = {["SCRAMBLED ORDERS"] = "Comms Scrambler"}
 -- An Advantage token takes the name of its card ("Coordinated Strike"), so
 -- the players know what it is for.
 function onObjectLeaveContainer(container, obj)
+  mapPieceLeftCartridge(container, obj)
   for _, tag in ipairs(container.getTags()) do
     if tag:find("^" .. COMPUTER_SETUP_TAG .. ":") then
       obj.addTag(tag)

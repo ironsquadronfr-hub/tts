@@ -59,6 +59,8 @@
           (Since last <i>Beta</i>)
           <!--(Since last <i>Stable</i>)-->
           <!-- Newest first. -->
+          - Add: Pieces out of a cartridge snap in place
+          - Fix: Moved pieces in re-saved maps
           - Fix: Red errors in the chat
           - Fix: Old map cartridges
           - Add: Computer screen (map, mission, setup, score, tools)
