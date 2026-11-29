@@ -58,17 +58,22 @@
           <textcolor color="#E8801A"><b>CHANGELOG</b></textcolor>
           (Since last <i>Beta</i>)
           <!--(Since last <i>Stable</i>)-->
-          - Fix: Mission Dashboard
-          - Fix: Mac Compatibility
-          - Fix: Deployment button snaps to board edge
-          - Fix: Tokens, the POI bag and the silhouette bases collide by their real shape, not a square box
+          <!-- Newest first. -->
+          - Add: Computer screen (map, mission, setup, score, tools)
+          - Add: Table options for range and cohesion
+          - Add: Chess clocks set on the computer
+          - Fix: Advantage tokens
+          - Add: Turn surges into crits, hits or blocks with the arrow keys of the dice trays
+          - Fix: Legion Helper art on every card
           - Fix: Card names as printed
           - Fix: Upgrade restrictions
           - Fix: Battle force lists import
           - Fix: Lists copied from Longshanks
           - Fix: Grogu with IG-11
-          - Fix: Legion Helper art on every card
-          - Add: Turn surges into crits, hits or blocks with the arrow keys of the dice trays
+          - Fix: Tokens, the POI bag and the silhouette bases collide by their real shape, not a square box
+          - Fix: Mission Dashboard
+          - Fix: Mac Compatibility
+          - Fix: Deployment button snaps to board edge
           - Add: Takras Card art compatibility
           - Add: New Token art
           - Add: Much more!
