@@ -6814,12 +6814,17 @@
         {
           "name": "Command Override",
           "image": "https://steamusercontent-a.akamaihd.net/ugc/12943860816298787957/AC216DBF0F8880EC568FCAA34B5AC347187723A8/",
-          "type": "vertical"
+          "type": "vertical",
+          "additionalObjects": [
+            "Advantage / Asset Token",
+            "Advantage / Asset Token"
+          ]
         },
         {
           "name": "Coordinated Strike",
           "image": "https://steamusercontent-a.akamaihd.net/ugc/12052105540767252642/EFF237F9F29760246BB467AFD28FD8B114189FEB/",
-          "type": "vertical"
+          "type": "vertical",
+          "additionalObjects": ["Advantage / Asset Token"]
         },
         {
           "name": "No Time to Lose",
@@ -6834,7 +6839,11 @@
         {
           "name": "Extreme Discipline",
           "image": "https://steamusercontent-a.akamaihd.net/ugc/17744313577112863613/B00B1CB336908F254E22446B574D239B863B3155/",
-          "type": "vertical"
+          "type": "vertical",
+          "additionalObjects": [
+            "Advantage / Asset Token",
+            "Advantage / Asset Token"
+          ]
         },
         {
           "name": "Rapid Deployment",
@@ -6844,7 +6853,8 @@
         {
           "name": "Scrambled Orders",
           "image": "https://steamusercontent-a.akamaihd.net/ugc/10302565264361473379/E01D938A4DB243B4819348C737B1A3E704E2CBDA/",
-          "type": "vertical"
+          "type": "vertical",
+          "additionalObjects": ["Advantage / Asset Token"]
         }
       ]
     },
