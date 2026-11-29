@@ -380,7 +380,9 @@ end
 
 function onObjectDestroy(obj)
     if not obj or not obj.getGUID then return end
-    local guid = obj.getGUID()
+    -- an object torn down mid-spawn can have no GUID left to give
+    local ok, guid = pcall(function() return obj.getGUID() end)
+    if not ok or not guid then return end
     local prefix = guid .. ":"
     local plen = #prefix
     local doomed = {}
