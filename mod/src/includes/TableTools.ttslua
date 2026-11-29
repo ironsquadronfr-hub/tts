@@ -29,9 +29,9 @@ local WHITE = {1, 1, 1, 100}
 local RED_TEXT = {0.7692, 0, 0, 100}
 
 local DICE = {
-  BlackAttack = {call = "spawnBlackAttackDice", tooltip = "Spawn Black Attack Dice", font = WHITE},
-  RedAttack = {call = "spawnRedAttackDice", tooltip = "Spawn Red Attack Dice", font = WHITE},
-  WhiteAttack = {call = "spawnWhiteAttackDice", tooltip = "Spawn White Attack Dice", font = RED_TEXT},
+  BlackAttack = {call = "spawnBlackAttackDice", tooltip = "Spawn Black Attack Dice", font = WHITE, diamond = true},
+  RedAttack = {call = "spawnRedAttackDice", tooltip = "Spawn Red Attack Dice", font = WHITE, diamond = true},
+  WhiteAttack = {call = "spawnWhiteAttackDice", tooltip = "Spawn White Attack Dice", font = RED_TEXT, diamond = true},
   RedDefense = {call = "spawnRedDefenseDice", tooltip = "Spawn Red Defense Dice", font = WHITE},
   WhiteDefense = {call = "spawnWhiteDefenseDice", tooltip = "Spawn White Defense Dice", font = RED_TEXT},
 }
@@ -340,8 +340,13 @@ local EQUIP = {
       return
     end
     obj.interactable = false
+    -- The attack dice buttons stand turned 45 degrees on the console (a
+    -- diamond, like the attack dice icons): the button turns back so the
+    -- number stays upright.
+    local turn = dice.diamond and -45 or 0
     button(obj, "tableToolSpawnDice", nil, {label = "", width = 1400, height = 1400, font_size = 1100,
-      color = {1, 1, 1, 0.01}, font_color = dice.font, tooltip = dice.tooltip, alignment = 3})
+      color = {1, 1, 1, 0.01}, font_color = dice.font, tooltip = dice.tooltip, alignment = 3,
+      rotation = {0, turn, 0}})
   end,
   roll = function(obj)
     obj.interactable = false
