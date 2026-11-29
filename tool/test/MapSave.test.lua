@@ -8,7 +8,7 @@
 
 local src = io.open("mod/src/includes/computer/MapEngine.ttslua"):read("*a")
 local fn = assert(src:match("(function withoutSavedPlace.-\nend)\n"), "withoutSavedPlace not found")
-assert(load(fn))()
+assert((loadstring or load)(fn))()
 
 local failures = 0
 local function test(name, f)
