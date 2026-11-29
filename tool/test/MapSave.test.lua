@@ -6,7 +6,7 @@
 -- moved then saved went back where it was. The Workshop's map packs carry
 -- pieces with four or five places stacked up.
 
-local src = io.open("mod/src/includes/computer/MapEngine.ttslua"):read("a")
+local src = io.open("mod/src/includes/computer/MapEngine.ttslua"):read("*a")
 local fn = assert(src:match("(function withoutSavedPlace.-\nend)\n"), "withoutSavedPlace not found")
 assert(load(fn))()
 
