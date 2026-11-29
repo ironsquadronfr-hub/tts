@@ -39,14 +39,22 @@ const NEVER_BAGGABLE = new Set([
 /**
  * Escape hatch for hazards no static rule can see: an object that another
  * script finds by scanning (getAllObjects plus a name, a tag or a GMNotes
- * mark) rather than by GUID, and that is needed before the cascade ends.
- *
- * Empty on purpose. The two load-time scans in the mod - Global's
- * standbyTokens and the rules panel indexing its lecterns - are replayed
- * once the cascade finishes, so neither needs an entry here. Add a GUID
- * with a comment saying who looks for it and why waiting is not an option.
+ * mark) rather than by GUID, and that is needed before the cascade ends, or
+ * a tool that edits the save after the build. Global's standbyTokens and the
+ * computer screen indexing the rules lecterns are replayed once the cascade
+ * finishes, so neither needs an entry here. Add a GUID with a comment saying
+ * who looks for it and why waiting is not an option.
  */
-const NEVER_DEFER = new Map<string, string>([]);
+const NEVER_DEFER = new Map<string, string>([
+  [
+    'cc5c01',
+    // The computer screen holds the map engine's REPATRIATED_ASSETS, which
+    // loader/build_release.py fills in the objects standing on the table
+    // (a deferred object is inside the crate's line, where it would not be
+    // filled), and it is the first thing players use at the table.
+    'computer screen: build_release fills its REPATRIATED_ASSETS',
+  ],
+]);
 
 interface ManifestEntry {
   g: string;

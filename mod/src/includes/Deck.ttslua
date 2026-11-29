@@ -686,3 +686,41 @@ function Deck:getBattleCardObjects(name, card_type, scenario_name)
   end
   return {}
 end
+
+-- The face of a battle card, for the computer screen. kind = "objective",
+-- "secondary" or "advantage" (Deck.BATTLE_KINDS). Returns the image URL, or nil.
+function Deck:getBattleCardImage(kind, name, scenario)
+  if not name then return nil end
+  local info = Deck.BATTLE_KINDS[kind]
+  local categories = self:_getSchema().battlefield[self:_scenarioKey(scenario or "standard")]
+  local cards = info and categories and categories[info.key]
+  local details = cards and cards[name:upper()]
+  if details and details.image and details.image ~= "" then
+    return details.image
+  end
+  return nil
+end
+
+-- Map cards whose image is already landscape (measured on the images,
+-- 29/11/2026); the others are portrait images of a landscape card.
+Deck.LANDSCAPE_MAP_IMAGES = {
+  ["Outflank Map"] = true, ["Cauldron Map"] = true, ["Contact, Contact! Map"] = true, ["Payload Map"] = true,
+}
+
+-- The map card of an Objective (its additional object "<name> Map"): the
+-- image URL and whether the image is already landscape, or nil when the
+-- Objective has none.
+function Deck:getObjectiveMapImage(name, scenario)
+  if not name then return nil end
+  local objects = self:getBattleCardObjects(name, Deck.BATTLE_KINDS.objective.key, scenario)
+  local schemaObjects = self:_getSchema().objects or {}
+  for _, objectName in ipairs(objects) do
+    if objectName:sub(-4) == " Map" then
+      local entry = schemaObjects[objectName]
+      if entry and entry.card and entry.card.image then
+        return entry.card.image, Deck.LANDSCAPE_MAP_IMAGES[objectName] == true
+      end
+    end
+  end
+  return nil
+end

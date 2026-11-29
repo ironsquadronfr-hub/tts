@@ -1,0 +1,566 @@
+-- The computer screen's script (COMPUTER_SCREEN): draws the screen from the
+-- flow state and the game state, takes the keys, runs the engines.
+
+require('!/Analytics')
+require('!/Brain')
+require('!/common/Zonex')
+require('!/Deck')
+require('!/Shelf')
+require('!/Mission')
+require('!/DeploymentZones')
+require('!/data/DeploymentZoneBundles')
+require('!/ComputerFlow')
+require('!/computer/ViewsTools')
+require('!/computer/MapEngine')
+require('!/computer/SetupEngine')
+require('!/computer/RulesEngine')
+
+-- The images of the screen, white, tinted by the XML (Mod TTS SWL/ecran-assets).
+COMPUTER_ASSET_BASE = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/computer_"
+COMPUTER_ASSETS = {
+  "corner_fill_tl", "corner_fill_tr", "corner_fill_br", "corner_fill_bl",
+  "corner_line2_tl", "corner_line2_tr", "corner_line2_br", "corner_line2_bl",
+  "corner_line3_tl", "corner_line3_tr", "corner_line3_br", "corner_line3_bl",
+  "arrow_r", "ring_fill", "ring_line", "deco_circuit",
+  "tab_map", "tab_mission", "tab_setup", "tab_game", "tab_tools",
+  "ring_thin", "board", "check",
+  "icon_files", "icon_fitness", "icon_books", "icon_calculator", "icon_weather", "icon_translate",
+  "icon_camera",
+  "faction_empire", "faction_rebel", "faction_republic", "faction_separatist", "faction_mercenary",
+}
+
+-- The state of the table, saved with it.
+flow = nil
+game = nil
+
+-- What the screen shows that is not saved: lists read from the network, the
+-- page of a list, a map being loaded, its progress, the last error.
+view = {
+  map = {source = "competitive", lists = {}, page = 1},
+}
+
+local function newGame()
+  return {
+    map = {loaded = nil, preview = nil},
+    mission = computerNewMission(),
+    setup = computerNewSetup(),
+    score = computerNewScore(),
+    tools = computerNewTools(),
+  }
+end
+
+function onSave()
+  if not flow then return "" end
+  local mission = {}
+  for k, v in pairs(game.mission) do mission[k] = v end
+  mission.engine = computerMissionSave()
+  local saved = {}
+  for k, v in pairs(game) do saved[k] = v end
+  saved.mission = mission
+  return JSON.encode({flow = flow, game = saved})
+end
+
+function onLoad(saved)
+  math.randomseed(os.time())
+  _G.Deck = Deck:create()
+  local data = nil
+  if saved and saved ~= "" then
+    local ok, decoded = pcall(JSON.decode, saved)
+    if ok and type(decoded) == "table" then data = decoded end
+  end
+  flow = ComputerFlow.restore(data and data.flow)
+  game = newGame()
+  if data and type(data.game) == "table" then
+    for k, v in pairs(data.game) do
+      if type(v) == "table" then game[k] = v end
+    end
+  end
+
+  -- the engines' globals (as GAME_CONTROLLER.623b03 set them)
+  gameData = getObjectFromGUID(Brain().getVar("gameDataGUID"))
+  battlefieldTint = gameData.getTable("battlefieldTint")
+  gameController = Brain().getTable("gameController")
+  mountZone = getObjectFromGUID(gameController.mountZoneGUID)
+  battlefieldZone = getObjectFromGUID(Brain().getVar("battlefieldZoneGUID"))
+  battlefieldTable = getObjectFromGUID(Brain().getVar("battlefieldTable"))
+  customMapsCartridge = getObjectFromGUID(gameController.customMapsGUID)
+  zonesGUIDs = Brain().getTable("zonesGUIDs")
+  dataDiskMount = getObjectFromGUID("a44dcb")
+  Deck:pinSchema()
+  _G.Shelf = Shelf:create()
+  _G.selectedScenario = game.mission.final and game.mission.final.scenario or "standard"
+  -- the token scripts the mission objects are given (as the setup mounts did)
+  getTokenScripts()
+
+  local assets = {}
+  for _, name in ipairs(COMPUTER_ASSETS) do
+    assets[#assets + 1] = {name = name, url = COMPUTER_ASSET_BASE .. name .. ".png"}
+  end
+  baseAssets = assets
+  self.UI.setCustomAssets(assets)
+  Wait.time(function()
+    pcall(computerRulesRefresh)
+    pcall(computerApplyAmbience)
+    if game.mission.final then pcall(computerRefreshSetup) end
+  end, 3)
+  if flow.tab == "map" then
+    computerShowSource(view.map.source)
+  end
+  computerDraw()
+end
+
+-- DRAWING ---------------------------------------------------------------------
+
+local function liveKeys()
+  local live = {}
+  for _, k in ipairs(ComputerFlow.keys(flow)) do
+    live[k.id] = true
+  end
+  return live
+end
+
+local function mapModel()
+  local v = view.map
+  local list = v.lists[v.source]
+  return {
+    source = v.source,
+    list = list and list.items or {},
+    listState = list and list.state or "loading",
+    listError = list and list.error,
+    page = v.page,
+    loaded = game.map.loaded,
+    loading = v.loading,
+    progress = v.progress,
+    error = v.error,
+    preview = v.progress == nil and game.map.preview or nil,
+    masks = getExistingMaskLength() > 0,
+    poiGuide = #findObjectsByName("Poi Guide") > 0,
+    poiSnap = Brain().call("isPoiSnapEnabled") == true,
+  }
+end
+
+-- Card images, from the network: each one an asset of the screen's UI,
+-- registered the first time it is drawn.
+baseAssets = {}
+local imageNames, imageCount, assetsDirty = {}, 0, false
+local function img(url)
+  if not url then return nil end
+  local name = imageNames[url]
+  if not name then
+    imageCount = imageCount + 1
+    name = "img" .. imageCount
+    imageNames[url] = name
+    assetsDirty = true
+  end
+  return name
+end
+
+local function zoomModel()
+  local z = view.zoom
+  if not z then return nil end
+  if z.game then
+    for _, c in ipairs(computerGameCards(img)) do
+      if c.key == z.slot and c.image then
+        return {image = c.image, landscape = c.landscape, native = c.native}
+      end
+    end
+    return nil
+  end
+  local m = computerMissionModel(img)
+  local c = m.cards[z.slot]
+  if c and c.image then
+    return {image = c.image, replaced = c.replaced}
+  end
+  return nil
+end
+
+-- Redraws the whole screen. Coalesced: several changes in one frame draw once.
+local drawPending = false
+local lastXml = nil
+local assetsRedraw = 0
+-- The hints of the keys drawn (id -> text) and the help line under them.
+computerTips, computerHelp = {}, ""
+
+function onComputerHover(player, value, id)
+  local tip = computerTips[id]
+  if tip then
+    self.UI.setValue("computerHelp", tip)
+    self.UI.setAttribute("computerHelp", "color", COMPUTER_COLORS.amber)
+  end
+end
+
+function onComputerHoverEnd(player, value, id)
+  self.UI.setValue("computerHelp", computerHelp)
+  self.UI.setAttribute("computerHelp", "color", "#828282")
+end
+function computerDraw()
+  if drawPending then return end
+  drawPending = true
+  Wait.frames(function()
+    drawPending = false
+    local tab = flow.tab
+    -- each tab reads only what it draws (the map part scans every object)
+    local model = {flow = flow, live = liveKeys(), map = tab == "map" and mapModel() or {}}
+    if tab == "mission" then model.mission = computerMissionModel(img) end
+    if tab == "setup" then model.setup = computerSetupModel(img) end
+    if tab == "game" then model.game = computerGameModel(img) end
+    if tab == "tools" then model.tools = computerToolsModel() end
+    model.zoom = zoomModel()
+    local xml
+    xml, computerTips, computerHelp = ComputerViews.render(model)
+    local newAssets = assetsDirty
+    if assetsDirty then
+      assetsDirty = false
+      local assets = {}
+      for _, a in ipairs(baseAssets) do assets[#assets + 1] = a end
+      for url, name in pairs(imageNames) do assets[#assets + 1] = {name = name, url = url} end
+      self.UI.setCustomAssets(assets)
+    end
+    -- a click that changes nothing on the screen redraws nothing
+    if xml ~= lastXml then
+      lastXml = xml
+      self.UI.setXml(xml)
+    end
+    -- An image drawn before TTS has downloaded it stays blank until the XML
+    -- is set again (measured 29/11/2026): after new images, set it again a
+    -- little later, twice for a slow connection.
+    if newAssets then
+      assetsRedraw = assetsRedraw + 1
+      local run = assetsRedraw
+      for _, delay in ipairs({1.5, 5}) do
+        Wait.time(function()
+          if run == assetsRedraw and lastXml then self.UI.setXml(lastXml) end
+        end, delay)
+      end
+    end
+  end, 1)
+end
+
+-- KEYS ------------------------------------------------------------------------
+
+local function seatedContext()
+  local host = nil
+  for _, p in ipairs(Player.getPlayers()) do
+    if p.host then host = p.color end
+  end
+  return {seated = {Blue = Player.Blue.seated, Red = Player.Red.seated}, host = host}
+end
+
+-- May this player press this flow key now? Tells them why not.
+local function allowed(player, id)
+  for _, k in ipairs(ComputerFlow.keys(flow)) do
+    if k.id == id then
+      if k.view then return true end
+      if ComputerFlow.mayPress(seatedContext(), player.color, k.seat) then return true end
+      if k.seat and Player[k.seat].seated then
+        player.broadcast("It is the " .. k.seat .. " player's choice.", {1, 0.8, 0.4})
+      else
+        player.broadcast("Only the seated players can use the computer.", {1, 0.8, 0.4})
+      end
+      return false
+    end
+  end
+  return false
+end
+
+function press(id)
+  flow = ComputerFlow.press(flow, id)
+end
+
+-- What each screen key does. A key of the flow goes through `allowed` (live
+-- now, and this player may press it); the screen's own keys (sources, pages,
+-- map making, switches, zoom, lists) are for the seated players, or the host
+-- when nobody is seated.
+actions = {}
+
+-- The flow key a screen key stands for, or nil for a screen key.
+local function flowKeyOf(id, mouse)
+  local name, arg = id:match("^([^:]+):?(.*)$")
+  if name == "pickMap" then return view.map.source == "cartridge" and "loadCartridge" or "loadMap" end
+  if name == "act" then return computerActionKey(arg) end
+  if name == "vp" then return "vp:" .. arg .. ":" .. (mouse == "-2" and "-" or "+") end
+  if name == "vpSet" then return "vp:" .. (arg:match("^(%a+)") or "Blue") .. ":+" end
+  if name == "round" then
+    local n = tonumber(arg)
+    if n then return (n < (flow.round or 1)) and "round:-" or "round:+" end
+    return mouse == "-2" and "round:-" or "round:+"
+  end
+  if name == "mark" then return "undo" end -- live while the game runs
+  if name == "placeItem" then return "placeItem" end
+  if name == "cardArt" then return "cardArt" end
+  local screenKeys = {src = true, page = true, masks = true, poiGuide = true, poiSnap = true,
+    zoom = true, zoomGame = true, zoomClose = true, pick = true, pickSlot = true, pickPage = true, pickClose = true,
+    zones = true, poiSpots = true, marker = true, rules = true, rulesDoc = true, rulesSend = true, rulesClose = true,
+    language = true, ambience = true, overlays = true, decksSpawn = true, decksClose = true,
+    clocks = true, clocksClose = true, clockSet = true, clocksShow = true, clocksPause = true}
+  -- end-of-round tools: while the game runs
+  if name == "returnTokens" or name == "removeSuppression" then return "undo" end
+  if screenKeys[name] then return nil end
+  return id
+end
+
+function onComputerKey(player, mouse, id)
+  local flowId = flowKeyOf(id, mouse)
+  if flowId and not allowed(player, flowId) then return end
+  if not flowId and not ComputerFlow.mayPress(seatedContext(), player.color, nil) then
+    player.broadcast("Only the seated players can use the computer.", {1, 0.8, 0.4})
+    return
+  end
+  local name, arg = id:match("^([^:]+):?(.*)$")
+  local act = actions[id] or actions[name]
+  local ok, err = pcall(function()
+    if act then
+      act(arg, player, mouse)
+    else
+      press(id)
+    end
+  end)
+  if not ok then
+    print("Computer screen: " .. tostring(err))
+  end
+  computerDraw()
+end
+
+actions["tab"] = function(arg)
+  press("tab:" .. arg)
+  if arg == "map" then computerShowSource(view.map.source) end
+end
+
+-- MAP -------------------------------------------------------------------------
+
+-- Reads the list of a map source (featured lists from swl-assets, the custom
+-- maps cartridge, the cartridge in the slot).
+function computerShowSource(source)
+  local v = view.map
+  if v.source ~= source then v.page = 1 end
+  v.source = source
+  if source == "competitive" or source == "recon" then
+    local cached = v.lists[source]
+    if cached and cached.state == "ok" then return end
+    v.lists[source] = {state = "loading"}
+    WebRequest.get(FEATURED_MAPS_LISTS[source], function(data)
+      local items = {}
+      local decoded = safeJsonDecode(data.text)
+      if type(decoded) == "table" then
+        for _, entry in pairs(decoded) do
+          if type(entry) == "table" and type(entry.name) == "string" and entry.name ~= ""
+              and type(entry.url) == "string" and entry.url ~= "" then
+            items[#items + 1] = {name = entry.name, url = entry.url}
+          end
+        end
+      end
+      if #items == 0 then
+        v.lists[source] = {state = "error", error = "Could not read the featured maps list. Check your connection, or try again later."}
+      else
+        v.lists[source] = {state = "ok", items = items}
+      end
+      computerDraw()
+    end)
+  elseif source == "custom" then
+    local items = {}
+    for _, entry in ipairs(customMapsCartridge.getObjects()) do
+      items[#items + 1] = {name = entry.name}
+    end
+    v.lists.custom = {state = "ok", items = items}
+  elseif source == "cartridge" then
+    local items = {}
+    for _, obj in ipairs(mountZone.getObjects()) do
+      if obj.type == "Bag" and obj.getTable("battlefieldTint") ~= nil then
+        local name = obj.getName()
+        if name == "" or name == "Saved Map" then name = "Saved table (no name)" end
+        items[#items + 1] = {name = name}
+      end
+    end
+    v.lists.cartridge = {state = "ok", items = items}
+  end
+end
+
+actions["src"] = function(arg)
+  computerShowSource(arg)
+end
+
+actions["page"] = function(arg)
+  local v = view.map
+  local list = v.lists[v.source]
+  local pages = math.max(1, math.ceil(#(list and list.items or {}) / COMPUTER_MAP_ROWS))
+  v.page = math.max(1, math.min(pages, v.page + (arg == "+" and 1 or -1)))
+end
+
+-- A map starts loading: from a featured list, the custom maps or the slot.
+local function startLoading(name)
+  local v = view.map
+  v.loading, v.error, v.progress = name, nil, {stage = "downloading", pct = 0}
+  game.map.loaded, game.map.preview = nil, nil
+  mapLoadGeneration = (mapLoadGeneration or 0) + 1
+  local generation = mapLoadGeneration
+  -- The disk may never unpack (unpackMap gives up after 10 s): the flow's wait
+  -- ends anyway.
+  Wait.time(function()
+    if generation == mapLoadGeneration and flow.map == "loading" and v.progress
+        and v.progress.stage ~= "loading" then
+      ComputerMapReport("failed", "The map did not load. Try again, or set up the terrain by hand.")
+    end
+  end, 60)
+end
+
+actions["pickMap"] = function(arg)
+  local v = view.map
+  local list = v.lists[v.source]
+  local entry = list and list.items and list.items[tonumber(arg)]
+  if not entry then return end
+  if v.source == "cartridge" then
+    press("loadCartridge")
+    startLoading(entry.name)
+    v.progress.stage = "loading"
+    loadMap()
+  elseif v.source == "custom" then
+    press("loadMap")
+    startLoading(entry.name)
+    v.progress.stage = "loading"
+    spawnCustomMap(entry.name, customMapsCartridge)
+  else
+    ga_event("Game", "downloadMap", entry.name)
+    press("loadMap")
+    startLoading(entry.name)
+    downloadMapByUrl(entry.url)
+  end
+end
+
+actions["loadCartridge"] = function()
+  computerShowSource("cartridge")
+  local items = view.map.lists.cartridge.items
+  if #items == 0 then
+    view.map.error = "No map cartridge in the slot by the computer."
+    return
+  end
+  actions.pickMap("1")
+end
+
+-- The battlefield's pieces, seen from above, for the preview: positions in
+-- inches from the table's centre (x 8, z 0), radius in screen pixels.
+function computerReadPreview(title)
+  local pieces = {}
+  local reconTable = false
+  for _, obj in ipairs(battlefieldZone.getObjects()) do
+    if obj ~= battlefieldTable and not isMapAmbience(obj) then
+      local p = obj.getPosition()
+      local name = obj.getName()
+      if name == "BATTLEFIELD" then
+        reconTable = obj.getBounds().size.x < 50
+      elseif math.abs(p.x - 8) <= 36 and math.abs(p.z) <= 18 then
+        local size = obj.getBounds().size
+        -- the radius of a disc of the piece's footprint: long walls and big
+        -- buildings stay readable instead of covering the map
+        local r = math.sqrt(size.x * size.z) / 2 * 15.6
+        pieces[#pieces + 1] = {x = p.x - 8, z = p.z, r = math.max(8, math.min(34, r))}
+      end
+    end
+  end
+  return {
+    title = title,
+    size = reconTable and "3' x 3'" or "6' x 3'",
+    widthIn = reconTable and 36 or 72,
+    count = #pieces,
+    pieces = pieces,
+  }
+end
+
+function ComputerMapReport(stage, a, b)
+  local v = view.map
+  if stage == "unpacking" then
+    v.progress = {stage = "unpacking", pct = 0}
+  elseif stage == "loading" then
+    v.progress = {stage = "loading", i = a, n = b, pct = b and b > 0 and a * 100 / b or 0}
+  elseif stage == "done" then
+    local name = v.loading
+    v.loading, v.progress = nil, nil
+    game.map.loaded = name
+    flow = ComputerFlow.report(flow, "mapLoaded")
+    -- the last pieces land a few frames after the cartridge drains
+    Wait.time(function()
+      game.map.preview = computerReadPreview(name)
+      pcall(computerApplyAmbience)
+      computerDraw()
+    end, 1.5)
+  elseif stage == "failed" then
+    v.loading, v.progress = nil, nil
+    v.error = a or "The map could not be loaded."
+    if flow.map == "loading" then
+      flow = ComputerFlow.report(flow, "mapFailed")
+    end
+  end
+  computerDraw()
+end
+
+actions["flipMap"] = function()
+  flipMap()
+  Wait.time(function()
+    if game.map.preview then game.map.preview = computerReadPreview(game.map.preview.title) end
+    computerDraw()
+  end, 0.5)
+end
+
+actions["do"] = function(arg)
+  -- a confirmed key
+  if arg == "clearMap" then
+    clearZones()
+    game.map.loaded, game.map.preview = nil, nil
+  elseif arg == "restartMission" or arg == "newGame" then
+    computerMissionRestart()
+    broadcastToAll(arg == "newGame" and "New game: mission, setup and score start again." or "The mission starts again.", {0.8, 0.9, 1})
+  elseif arg == "debugObjects" then
+    computerDebugObjects()
+  end
+  press("do:" .. arg)
+end
+
+actions["confirm"] = function()
+  local pending = flow.confirm
+  flow.confirm = nil
+  actions["do"](pending)
+end
+
+-- Saving puts the battlefield's pieces into a new cartridge in the slot (as
+-- the old computer did): the map leaves the table. The cartridge fills over a
+-- few frames, so the slot is read again after a moment.
+actions["saveMap"] = function()
+  saveMap()
+  game.map.loaded, game.map.preview = nil, nil
+  flow = ComputerFlow.press(flow, "do:clearMap")
+  view.map.source = "cartridge"
+  Wait.time(function()
+    computerShowSource("cartridge")
+    computerDraw()
+  end, 1.5)
+  printToAll("Map saved to a data cartridge, in the slot by the computer.", {0.8, 0.9, 1})
+end
+
+actions["masks"] = function()
+  toggleMaskMid()
+end
+
+actions["poiGuide"] = function()
+  togglePoiGuide()
+end
+
+actions["poiSnap"] = function()
+  Brain().call("togglePoiSnapPoints")
+end
+
+actions["ownTerrain"] = function()
+  press("ownTerrain")
+  game.map.loaded, game.map.preview = nil, nil
+end
+
+-- The screens' controllers, once `actions` and `press` exist.
+require('!/computer/MissionCtl')
+require('!/computer/SetupCtl')
+require('!/computer/GameCtl')
+require('!/computer/ToolsCtl')
+
+-- The setup crate deploys part of the table after the first load: what the
+-- screen reads on the table is read again then.
+function onSetupComplete()
+  pcall(computerRulesRefresh)
+  computerDraw()
+end

@@ -1,0 +1,370 @@
+-- 2 MISSION: the mockups 2-mission, 2b (Recon), 2c (by hand), 2d (decks).
+--
+-- model.mission = {
+--   kind = "standard" | "recon" | "manual" | nil,
+--   cards = {advBlue, objective, secondary, advRed}: each nil or
+--     {name, image (asset name), hidden = true (Recon), replaced = {names}},
+--   decks = {Blue = {objective = {...}, secondary = {...}, advantage = {...}}, Red = ...} or nil,
+--   errors = {{seat, text, warn}},
+--   history = {"Blue replaced Secondary", ...},
+--   rejected = "text" or nil (by hand: the last card not taken),
+--   deckType = "Standard" (by hand),
+--   picker = nil | {kind, items = {names}, page},
+--   summary = {objective, secondary, advBlue, advRed} names when built,
+-- }
+
+require('!/computer/Views')
+
+local C = COMPUTER_COLORS
+local W, H = COMPUTER_SCREEN_W, COMPUTER_SCREEN_H
+local live = ComputerViews.live
+
+-- Card art is 726 x 1039: width for a height.
+COMPUTER_CARD_RATIO = 726 / 1039
+
+local SEAT_COLOR = {Blue = C.blue, Red = C.red}
+
+-- The four mission cards in seat order (the mockups' row).
+COMPUTER_MISSION_SLOTS = {
+  {key = "advBlue", kind = "advantage", label = "BLUE ADVANTAGE", color = C.blue},
+  {key = "objective", kind = "objective", label = "OBJECTIVE", color = C.amber},
+  {key = "secondary", kind = "secondary", label = "SECONDARY", color = C.amber},
+  {key = "advRed", kind = "advantage", label = "RED ADVANTAGE", color = C.red},
+}
+
+-- A label over a card, and its rule (the mockups' card_row).
+function ComputerViews.cardLabel(b, x, y, w, label, color)
+  b:text(x + 2, y - 40, w + 60, 30, label, 22, color, "LowerLeft", {overflow = true})
+  b:rect(x, y - 9, w, 2, color)
+end
+
+-- A card image in a box of height h, portrait; landscape = an Objective map
+-- (a portrait image turned a quarter). Returns its width.
+function ComputerViews.card(b, x, y, h, image, opts)
+  opts = opts or {}
+  if opts.landscape then
+    local w = math.floor(h / COMPUTER_CARD_RATIO + 0.5)
+    if opts.native then
+      -- an image already landscape
+      b:image(x, y, w, h, image, "#FFFFFF", 'preserveAspect="true"')
+    else
+      -- a portrait image of a landscape card, turned a quarter (the way
+      -- Martin checked it on the prototype, 29/11/2026)
+      b:add(string.format('<Panel %s raycastTarget="false"><Image image="%s" width="%d" height="%d" rotation="0 0 -90" preserveAspect="true" raycastTarget="false" /></Panel>',
+        ComputerXml.at(x, y, w, h), image, h, w))
+    end
+    if opts.id then b:hit(x, y, w, h, opts.id, opts.tooltip) end
+    return w
+  end
+  local w = math.floor(h * COMPUTER_CARD_RATIO + 0.5)
+  b:image(x, y, w, h, image, "#FFFFFF", 'preserveAspect="true"')
+  if opts.id then b:hit(x, y, w, h, opts.id, opts.tooltip) end
+  return w
+end
+
+-- An empty slot or a hidden card (Recon): dashed frame and what it waits for.
+function ComputerViews.emptyCard(b, x, y, w, h, color)
+  b:frame(x, y, w, h, {line = color, c = 14, fill = "#0E1014"})
+  for yy = y + 20, y + h - 30, 22 do
+    b:rect(x + 14, yy, 10, 2, "#32363C")
+  end
+end
+
+-- The row of steps at the top of a tab: done, current, to come.
+function ComputerViews.steps(b, y, names, current)
+  local sw = (W - 120) / #names
+  for i, n in ipairs(names) do
+    local x0 = 60 + (i - 1) * sw
+    local x, w = x0, sw - 30
+    if i - 1 < current then
+      b:frame(x, y, w, 44, {line = C.line, c = 10})
+      b:check(x + 26, y + 22, 18, C.green, 3)
+      b:text(x + 46, y, w - 50, 44, n, 24, C.grey, "MiddleLeft")
+    elseif i - 1 == current then
+      b:frame(x, y, w, 44, {line = C.amber, width = 3, c = 10, fill = C.amberBg})
+      b:text(x + 16, y, w - 20, 44, n, 24, C.amber, "MiddleLeft")
+    else
+      b:frame(x, y, w, 44, {line = C.stepOff, c = 10})
+      b:text(x + 16, y, w - 20, 44, n, 24, C.dim, "MiddleLeft")
+    end
+    if i < #names then
+      b:arrow(x + w + 9, y + 22, 10, 12, C.line)
+    end
+  end
+end
+
+local STEPS = {
+  standard = {names = {"Battle decks", "Blue player", "Reveal", "Modify", "Side"},
+    index = {none = 0, reading = 0, decksError = 0, blue = 1, reveal = 2, modify = 3, side = 4, done = 5}},
+  recon = {names = {"Recon pool", "Blue player", "Side"},
+    index = {none = 0, reading = 0, decksError = 0, blue = 1, side = 2, done = 3}},
+  manual = {names = {"Cards", "Blue player", "Side"},
+    index = {cards = 0, blue = 1, side = 2, done = 3}},
+}
+
+local CY, CH = 222, 380
+local CW = math.floor(CH * COMPUTER_CARD_RATIO + 0.5)
+local CGAP = 30
+local PX0 = 60 + 4 * (CW + CGAP) + 20
+local PX1 = W - 44
+
+-- The four cards (or their empty slots).
+local function cardRow(b, model, m)
+  for i, slot in ipairs(COMPUTER_MISSION_SLOTS) do
+    local x = 60 + (i - 1) * (CW + CGAP)
+    local role = m.slotRoles and m.slotRoles[slot.key]
+    local label = role and (role:upper() .. " ADVANTAGE") or slot.label
+    local slotColor = role and (role == "Blue" and C.blue or C.red) or slot.color
+    ComputerViews.cardLabel(b, x, CY, CW, label, slotColor)
+    local card = m.cards and m.cards[slot.key]
+    if card and card.hidden then
+      ComputerViews.emptyCard(b, x, CY, CW, CH, slotColor)
+      b:image(x + CW / 2 - 45, CY + 120, 90, 90, "tab_mission", "#50545A")
+      b:text(x, CY + 230, CW, 40, "HIDDEN", 28, C.grey, "MiddleCenter")
+      b:text(x, CY + 270, CW, 40, "revealed at setup", 22, "#6E6E6E", "MiddleCenter")
+    elseif card and card.image then
+      ComputerViews.card(b, x, CY, CH, card.image, {id = "zoom:" .. slot.key, tooltip = card.name})
+      if card.replaced and #card.replaced > 0 then
+        b:text(x, CY + CH + 6, CW + 20, 30, "replaced: " .. card.replaced[#card.replaced], 22, C.grey, "MiddleLeft", {overflow = true})
+      end
+    elseif card then
+      ComputerViews.emptyCard(b, x, CY, CW, CH, slotColor)
+      b:text(x + 10, CY, CW - 20, CH, card.name, 26, C.white, "MiddleCenter")
+    elseif m.kind == "manual" then
+      ComputerViews.emptyCard(b, x, CY, CW, CH, slotColor)
+      b:text(x, CY + 130, CW, 40, "Drop a", 26, C.grey, "MiddleCenter")
+      b:text(x, CY + 166, CW, 40, label:sub(1, 1) .. label:sub(2):lower(), 26, slotColor, "MiddleCenter")
+      b:text(x, CY + 202, CW, 40, "card here", 26, C.grey, "MiddleCenter")
+      b:text(x, CY + 250, CW, 36, "or click to pick", 22, C.amber, "MiddleCenter")
+      if live(model, "pickCard") then
+        b:hit(x, CY, CW, CH, "pickSlot:" .. slot.key, "Pick a " .. label:lower() .. " card from the list")
+      end
+    else
+      ComputerViews.emptyCard(b, x, CY, CW, CH, "#32363C")
+    end
+  end
+end
+
+-- The players' battle decks (Standard), and the turns so far.
+local function decksPanel(b, m)
+  local y = 680
+  b:frame(44, y, 1196, H - 76 - y, {line = C.line, c = 18})
+  b:text(70, y + 12, 600, 40, "BATTLE DECKS", 26, C.amber, "MiddleLeft")
+  if not m.decks then
+    b:text(70, y + 60, 1140, 40, "Read from each player's deck mount (type) and deck zone (cards).", 22, C.grey, "MiddleLeft")
+    return
+  end
+  for i, seat in ipairs({"Blue", "Red"}) do
+    local x = i == 1 and 70 or 660
+    local d = m.decks[seat] or {}
+    b:text(x, y + 48, 560, 34, seat:upper() .. " SEAT", 24, SEAT_COLOR[seat], "MiddleLeft")
+    local rows = {{"Objectives", d.objective}, {"Secondaries", d.secondary}, {"Advantages", d.advantage}}
+    for r, row in ipairs(rows) do
+      b:text(x, y + 52 + r * 32, 560, 30, row[1] .. ": " .. table.concat(row[2] or {}, " / "), 20, C.white, "MiddleLeft", {overflow = false})
+    end
+  end
+  if m.history and #m.history > 0 then
+    b:text(70, y + 200, 1140, 60, "Turns:  " .. table.concat(m.history, "  \226\128\186  "), 22, C.grey, "UpperLeft")
+  end
+end
+
+-- The panel on the right: what the step asks, and its keys.
+local function stepPanel(b, model, m)
+  local f = model.flow
+  local function keys(y, list, step)
+    for _, k in ipairs(list) do
+      local on = live(model, k.id)
+      b:key(PX0 + 24, y, PX1 - PX0 - 48, k.h or 56, k.label, {dim = not on, id = on and k.id or nil, color = k.color})
+      y = y + (step or 66)
+    end
+    return y
+  end
+  local x, w = PX0, PX1 - PX0
+  if f.mission == "none" or f.mission == "reading" then
+    b:frame(x, CY - 30, w, 440, {line = C.line, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "BUILD THE MISSION", 32, C.amber, "MiddleLeft")
+    if f.mission == "reading" then
+      b:text(x + 24, CY + 40, w - 48, 80, "Reading the battle decks...", 26, C.white, "UpperLeft")
+    elseif f.map ~= "loaded" and f.map ~= "own" then
+      b:text(x + 24, CY + 40, w - 48, 120, "Choose the map first (MAP), or \"Play on the table as it is\" there.", 24, C.grey, "UpperLeft")
+    else
+      b:text(x + 24, CY + 40, w - 48, 120, "Each player puts their battle deck on their deck mount: the mission is built from both, as in the rules.", 22, C.grey, "UpperLeft")
+      keys(CY + 170, {{id = "readDecks", label = "Read the battle decks"}, {id = "buildByHand", label = "Build by hand  \226\128\186"}}, 76)
+    end
+  elseif f.mission == "decksError" then
+    -- the decks cannot be read: the reasons, per player (2d)
+    b:frame(60, 210, 1180, 440, {line = C.red, width = 3, c = 18})
+    b:text(90, 222, 1100, 50, "THE DECKS CAN'T BE READ", 34, C.red, "MiddleLeft")
+    local y = 290
+    for _, e in ipairs(m.errors or {}) do
+      if y > 560 then break end
+      b:text(90, y, 190, 44, e.seat and (e.seat .. " player") or "", 26, SEAT_COLOR[e.seat] or C.grey, "UpperLeft")
+      b:text(290, y, 930, 50, e.text, 24, e.warn and C.grey or C.white, "UpperLeft")
+      y = y + 56
+    end
+    b:text(90, 570, 1130, 34, "Only Standard and Recon decks are read.  Both decks must be the same type.", 22, C.grey, "MiddleLeft")
+    b:text(90, 604, 1130, 34, "Any other deck type: build the mission by hand.", 22, C.grey, "MiddleLeft")
+    local y2 = 210
+    for _, k in ipairs({{id = "readDecks", label = "Read the decks again"}, {id = "buildByHand", label = "Build by hand  \226\128\186"}}) do
+      local on = live(model, k.id)
+      b:key(1280, y2, W - 44 - 1280, 60, k.label, {dim = not on, id = on and k.id or nil})
+      y2 = y2 + 76
+    end
+  elseif f.mission == "cards" then
+    -- by hand (2c)
+    b:frame(x, CY - 30, w, 440, {line = C.line, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "BUILD BY HAND", 32, C.amber, "MiddleLeft")
+    b:text(x + 24, CY + 30, w - 48, 36, "Deck type: " .. (m.deckType or "read from the first card"), 24, C.white, "MiddleLeft")
+    b:text(x + 24, CY + 64, w - 48, 30, "Drop your battle cards in front of the screen.", 20, C.grey, "MiddleLeft")
+    if m.rejected then
+      b:frame(x + 24, CY + 110, w - 48, 110, {line = C.red, c = 12})
+      b:text(x + 44, CY + 118, w - 88, 96, m.rejected, 22, C.white, "MiddleLeft")
+    end
+    keys(CY + 250, {{id = "pickCard", label = "Pick a card from the list"}})
+  elseif f.mission == "blue" then
+    b:frame(x, CY - 30, w, 440, {line = C.amber, width = 3, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "WHO IS THE BLUE PLAYER?", 30, C.amber, "MiddleLeft")
+    local rule = f.kind == "recon"
+      and "One player rolls a red defence die: on a block they are the blue player, otherwise the red player."
+      or "Each player rolls 4 black attack dice: most criticals, then hits, then surges. Reroll ties."
+    b:text(x + 24, CY + 36, w - 48, 120, rule, 22, C.white, "UpperLeft")
+    keys(CY + 200, {{id = "blueIs:Blue", label = "Blue seat is the blue player", color = C.blue},
+      {id = "blueIs:Red", label = "Red seat is the blue player", color = C.red}}, 76)
+  elseif f.mission == "reveal" then
+    local seat = f.blueSeat
+    b:frame(x, CY - 30, w, 440, {line = SEAT_COLOR[seat], width = 3, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "BLUE PLAYER (" .. seat:upper() .. " SEAT)", 30, SEAT_COLOR[seat], "MiddleLeft")
+    b:text(x + 24, CY + 36, w - 48, 120, "Reveal an Objective or a Secondary from your deck. The red player reveals the other kind; each player reveals an Advantage.", 22, C.white, "UpperLeft")
+    keys(CY + 200, {{id = "revealObjective", label = "Reveal Objective"}, {id = "revealSecondary", label = "Reveal Secondary"}}, 76)
+  elseif f.mission == "modify" then
+    local seat = ComputerFlow.actingSeat(f)
+    b:frame(x, CY - 30, w, 440, {line = SEAT_COLOR[seat], width = 3, c = 18})
+    local role = seat == f.blueSeat and "blue player" or "red player"
+    b:text(x + 24, CY - 16, w - 48, 44, seat:upper() .. " SEAT'S TURN  (" .. role .. ")", 30, SEAT_COLOR[seat], "MiddleLeft")
+    b:text(x + 24, CY + 26, w - 48, 34, "Turn " .. (f.turn + 1) .. " of " .. COMPUTER_MODIFY_TURNS .. ".  Modify the mission, or pass.", 22, C.grey, "MiddleLeft")
+    local actions = m.actions or {}
+    local y = CY + 76
+    local half = (w - 48 - 16) / 2
+    for _, a in ipairs(actions) do
+      if a.id ~= "pass" and a.id ~= "takeBlue" then
+        b:key(x + 24, y, w - 48, 54, a.label, {id = live(model, "replace") and ("act:" .. a.id) or nil})
+        y = y + 64
+      end
+    end
+    local yy = CY + 336
+    local hasBlue = false
+    for _, a in ipairs(actions) do if a.id == "takeBlue" then hasBlue = true end end
+    if hasBlue then
+      b:key(x + 24, yy, half, 54, "Become Blue", {id = live(model, "becomeBlue") and "act:takeBlue" or nil})
+      b:key(x + 24 + half + 16, yy, half, 54, "Pass", {id = live(model, "pass") and "act:pass" or nil})
+    else
+      b:key(x + 24, yy, w - 48, 54, "Pass", {id = live(model, "pass") and "act:pass" or nil})
+    end
+  elseif f.mission == "side" then
+    local seat = f.blueSeat
+    b:frame(x, CY - 30, w, 440, {line = SEAT_COLOR[seat], width = 3, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "BLUE PLAYER (" .. seat:upper() .. " SEAT)", 30, SEAT_COLOR[seat], "MiddleLeft")
+    b:text(x + 24, CY + 40, w - 48, 36, "Choose your table edge.", 26, C.white, "MiddleLeft")
+    b:text(x + 24, CY + 76, w - 48, 34, "Players keep their seats: the other side flips the map.", 20, C.grey, "MiddleLeft")
+    keys(CY + 130, {{id = "keepSide", label = "Keep this side"}, {id = "flipSide", label = "Take the other side (flip map)"}}, 76)
+  elseif f.mission == "done" then
+    b:frame(x, CY - 30, w, 440, {line = C.green, width = 3, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "MISSION BUILT", 32, C.green, "MiddleLeft")
+    local s = m.summary or {}
+    local lines = {
+      "Objective: " .. (s.objective or "-"),
+      "Secondary: " .. (s.secondary or "-"),
+      "Blue Advantage: " .. (s.advBlue or "-"),
+      "Red Advantage: " .. (s.advRed or "-"),
+      "Blue player: " .. tostring(f.blueSeat) .. " seat",
+    }
+    for i, l in ipairs(lines) do
+      b:text(x + 24, CY + 20 + i * 44, w - 48, 40, l, 24, C.white, "MiddleLeft")
+    end
+  end
+end
+
+-- Picking a card from the list (by hand): over the screen.
+local function picker(b, model, m)
+  local p = m.picker
+  if not p then return end
+  b:rect(0, 0, W, H, "#000000C8")
+  b:hit(0, 0, W, H, "pickClose")
+  local x, y, w, h = 300, 130, 1320, 820
+  b:frame(x, y, w, h, {line = C.amber, width = 3, fill = C.bg, c = 20})
+  b:text(x + 30, y + 20, 700, 50, "PICK A CARD", 34, C.amber, "MiddleLeft")
+  local kx = x + 30
+  for _, s in ipairs(COMPUTER_MISSION_SLOTS) do
+    b:key(kx, y + 84, 300, 50, s.label, {on = p.slot == s.key, size = 20, pad = 8, align = "MiddleCenter", id = "pickSlot:" .. s.key})
+    kx = kx + 312
+  end
+  -- the cards themselves, twelve a page: six across, two rows, the name under
+  local items = p.items or {}
+  local images = p.images or {}
+  local per = COMPUTER_PICKER_PER_PAGE or 12
+  local pages = math.max(1, math.ceil(#items / per))
+  local page = math.min(p.page or 1, pages)
+  local ch = 236
+  local cw = math.floor(ch * COMPUTER_CARD_RATIO + 0.5)
+  local n = 0
+  for i = (page - 1) * per + 1, math.min(#items, page * per) do
+    local col, row = n % 6, math.floor(n / 6)
+    local cx = x + 30 + col * 210
+    local cy = y + 150 + row * 292
+    local ix = cx + math.floor((200 - cw) / 2)
+    if images[i] then
+      ComputerViews.card(b, ix, cy, ch, images[i], {id = "pick:" .. i, tooltip = "Pick " .. items[i]})
+    else
+      ComputerViews.emptyCard(b, ix, cy, cw, ch, C.line)
+      b:hit(ix, cy, cw, ch, "pick:" .. i, "Pick " .. items[i])
+    end
+    b:text(cx, cy + ch + 4, 200, 40, items[i], 18, C.white, "UpperCenter", {fit = true})
+    n = n + 1
+  end
+  if pages > 1 then
+    b:key(x + 30, y + h - 80, 160, 56, "\226\128\185  Prev", {id = page > 1 and "pickPage:-" or nil, dim = page <= 1})
+    b:text(x + 200, y + h - 80, 200, 56, page .. " / " .. pages, 24, C.grey, "MiddleCenter")
+    b:key(x + 410, y + h - 80, 160, 56, "Next  \226\128\186", {id = page < pages and "pickPage:+" or nil, dim = page >= pages})
+  end
+  b:key(x + w - 330, y + h - 80, 300, 56, "Close", {id = "pickClose"})
+end
+
+-- A card shown full screen (a click on a card).
+function ComputerViews.zoom(b, model)
+  local z = model.zoom
+  if not z then return end
+  b:rect(0, 0, W, H, "#000000D8")
+  b:hit(0, 0, W, H, "zoomClose")
+  if z.landscape then
+    local h = 760
+    local w = math.floor(h / COMPUTER_CARD_RATIO + 0.5)
+    ComputerViews.card(b, (W - w) / 2, (H - h) / 2, h, z.image, {landscape = true, native = z.native})
+  else
+    local h = 940
+    local w = math.floor(h * COMPUTER_CARD_RATIO + 0.5)
+    ComputerViews.card(b, (W - w) / 2, (H - h) / 2, h, z.image)
+  end
+  if z.replaced and #z.replaced > 0 then
+    b:text(60, H - 110, W - 120, 40, "Replaced: " .. table.concat(z.replaced, ", "), 24, C.grey, "MiddleCenter")
+  end
+end
+
+function ComputerViews.mission(b, model)
+  local m = model.mission or {}
+  local f = model.flow
+  local kind = f.kind or (f.mission == "cards" and "manual") or "standard"
+  local steps = STEPS[kind] or STEPS.standard
+  ComputerViews.steps(b, 128, steps.names, steps.index[f.mission] or 0)
+  if f.mission ~= "decksError" then
+    cardRow(b, model, m)
+  end
+  stepPanel(b, model, m)
+  if f.mission ~= "decksError" and f.kind ~= "manual" and f.kind ~= "recon" and f.mission ~= "cards" then
+    decksPanel(b, m)
+  end
+  local restart = live(model, "restartMission")
+  b:key(1280, 680, W - 44 - 1280, 60, "Restart the mission\226\128\166", {dim = not restart, id = restart and "restartMission" or nil})
+  ComputerViews.nextOrBack(b, model, 1280, H - 140, W - 44 - 1280, 64,
+    f.mission == "done" and "NEXT:  SETUP  \226\128\186" or "NEXT:  SETUP  \226\128\186  (after the side)")
+  picker(b, model, m)
+end

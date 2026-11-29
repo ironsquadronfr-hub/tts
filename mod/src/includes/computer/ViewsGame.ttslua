@@ -1,0 +1,280 @@
+-- 3 SETUP and 4 GAME: the mockups 3-setup and 4-game.
+--
+-- model.setup = {items = {{id, label, sub, state (done|todo|none|failed), error}},
+--   zones, poiSpots, cards = {five cards, see computerGameCards}}
+-- model.game = {cards, chart, marks, markers, markerLabels, undo, zones,
+--   poiSpots, hasMission, blueSeat}
+
+require('!/computer/ViewsMission')
+
+local C = COMPUTER_COLORS
+local W, H = COMPUTER_SCREEN_W, COMPUTER_SCREEN_H
+local live = ComputerViews.live
+local SEAT_COLOR = {Blue = C.blue, Red = C.red}
+
+local function colorOf(card)
+  if card.seat then return SEAT_COLOR[card.seat] end
+  return C.amber
+end
+
+local function noMission(b, text)
+  b:frame(44, 130, W - 88, 200, {line = C.line, c = 18})
+  b:text(80, 150, W - 160, 160, text, 30, C.grey, "MiddleLeft")
+end
+
+-- 3 SETUP --------------------------------------------------------------------
+
+function ComputerViews.setup(b, model)
+  local s = model.setup or {}
+  local f = model.flow
+  if f.mission ~= "done" then
+    noMission(b, "Build the mission first (MISSION). The table is set up for it here.")
+    ComputerViews.nextOrBack(b, model, W - 44 - 520, H - 140, 520, 64, nil)
+    return
+  end
+  -- the Objective's map card large, the four cards small
+  local cards = s.cards or {}
+  local byKey = {}
+  for _, c in ipairs(cards) do byKey[c.key] = c end
+  local map = byKey.map
+  if map and map.image then
+    ComputerViews.cardLabel(b, 44, 158, 472, "OBJECTIVE MAP", C.amber)
+    ComputerViews.card(b, 44, 158, 330, map.image, {landscape = true, native = map.native, id = "zoomGame:map"})
+  end
+  local x = 44
+  for _, key in ipairs({"advBlue", "objective", "secondary", "advRed"}) do
+    local c = byKey[key]
+    local label = (c and c.short) or ({advBlue = "BLUE ADV.", objective = "OBJECTIVE", secondary = "SECONDARY", advRed = "RED ADV."})[key]
+    local w = math.floor(250 * COMPUTER_CARD_RATIO + 0.5)
+    ComputerViews.cardLabel(b, x, 540, w, label, colorOf(c or {}))
+    if c and c.image then
+      ComputerViews.card(b, x, 540, 250, c.image, {id = "zoomGame:" .. key, tooltip = c.name})
+    end
+    x = x + w + 12
+  end
+  -- the list
+  local X0, X1 = 840, W - 44
+  b:frame(X0, 130, X1 - X0, 690, {line = C.line, c = 18})
+  b:text(X0 + 24, 140, 600, 44, "TABLE SETUP", 30, C.amber, "MiddleLeft")
+  if f.setup == "placing" then
+    b:text(X1 - 424, 140, 400, 44, "PLACING...", 26, C.amber, "MiddleRight")
+  end
+  local y = 205
+  local canItem = live(model, "placeItem")
+  for _, it in ipairs(s.items or {}) do
+    local todo = it.state == "todo" or it.state == "failed"
+    b:frame(X0 + 20, y, X1 - X0 - 40, 92, {line = it.state == "failed" and C.red or (todo and C.amber or C.line),
+      width = todo and 3 or 2, c = 12})
+    if it.state == "done" then
+      b:check(X0 + 52, y + 46, 30, C.green, 5)
+    elseif todo then
+      b:image(X0 + 38, y + 32, 28, 28, "ring_thin", it.state == "failed" and C.red or C.amber)
+    else
+      b:rect(X0 + 40, y + 44, 24, 4, C.grey)
+    end
+    b:text(X0 + 90, y + 8, X1 - X0 - 360, 40, it.label, 26, C.white, "MiddleLeft")
+    b:text(X0 + 90, y + 46, X1 - X0 - 360, 40, it.sub, 20, it.error and C.red or C.grey, "MiddleLeft")
+    if todo then
+      b:key(X1 - 230, y + 20, 190, 52, "Place", {on = true, id = canItem and ("placeItem:" .. it.id) or nil})
+    end
+    y = y + 102
+  end
+  local half = (X1 - X0) / 2
+  local placeAll, clear = live(model, "placeAll"), live(model, "clearSetup")
+  b:key(X0, 845, half - 8, 58, "Place everything", {dim = not placeAll, id = placeAll and "placeAll" or nil})
+  b:key(X0 + half + 8, 845, half - 8, 58, "Clear the setup\226\128\166", {dim = not clear, id = clear and "clearSetup" or nil})
+  b:key(44, H - 140, 370, 64, "Deployment zones", {state = s.zones and "ON" or "OFF", on = s.zones, size = 24, id = "zones",
+    tooltip = "Show or hide the deployment zones on the battlefield"})
+  b:key(430, H - 140, 370, 64, "POI spots", {state = s.poiSpots and "ON" or "OFF", on = s.poiSpots, size = 24, id = "poiSpots",
+    tooltip = "Show or hide the spots of the mission's POIs on the battlefield"})
+  if live(model, "back") then
+    ComputerViews.nextOrBack(b, model, X1 - 520, H - 140, 520, 64, nil)
+  else
+    local start = live(model, "startGame")
+    b:key(X1 - 520, H - 140, 520, 64, "START THE GAME  \226\128\186", {primary = true, dim = not start, id = start and "startGame" or nil})
+  end
+end
+
+-- 4 GAME ---------------------------------------------------------------------
+
+-- AMG's score board, its printed middle part (computer_board, 1091 x 490,
+-- cut from the board at (150, 317)). Positions are the board's.
+local BOARD_W, BOARD_H = 1091, 490
+local ROUND_X = {525, 609, 694, 779, 864}
+
+-- the factions' own symbols, white, on a black disc (ecran-assets/sources-factions)
+local MARKER_ICON = {empire = "faction_empire", rebel = "faction_rebel", republic = "faction_republic",
+  separatist = "faction_separatist", mercenary = "faction_mercenary"}
+
+local function board(b, model, g, x, y, h)
+  local k = h / BOARD_H
+  local w = math.floor(BOARD_W * k + 0.5)
+  local function px(bx) return x + (bx - 150) * k end
+  local function py(by) return y + (by - 317) * k end
+  b:image(x, y, w, h, "board", "#FFFFFF")
+  b:frame(x - 4, y - 4, w + 8, h + 8, {line = C.line, c = 20})
+  local f = model.flow
+  local started = live(model, "round:+")
+  -- the round
+  local r = f.round or 1
+  local rx = ROUND_X[r]
+  b:frame(px(rx - 38), py(365), 76 * k, 76 * k, {line = "#FFD23C", width = 3, c = 8})
+  -- a click on a round's box sets the round there
+  if started then
+    for i, bx in ipairs(ROUND_X) do
+      b:hit(px(bx - 40), py(360), 80 * k, 86 * k, "round:" .. i, "Round " .. i)
+    end
+  end
+  -- the players' badges, as they sit: on the left the player at the blue
+  -- seat, on the right the one at the red seat, each named by their role
+  -- (drawn over the board's own badges)
+  local blueSeat = g.blueSeat or "Blue"
+  local redSeat = blueSeat == "Blue" and "Red" or "Blue"
+  for _, side in ipairs({{seat = "Blue", bx = 225, by = 328}, {seat = "Red", bx = 1027, by = 327}}) do
+    local role = side.seat == blueSeat and "Blue" or "Red"
+    local color = role == "Blue" and C.blue or C.red
+    local bx, by, d = px(side.bx), py(side.by), 140 * k
+    b:image(bx - 6 * k, by - 6 * k, d + 12 * k, d + 12 * k, "ring_fill", "#E8E8E8")
+    b:image(bx, by, d, d, "ring_fill", "#141416")
+    b:image(bx, by, d, d, "ring_line", color)
+    b:text(bx, by, d, d, role:upper(), math.floor(d * 0.28), color, "MiddleCenter")
+    if started then
+      b:hit(bx, by, d, d, "vp:" .. side.seat, role .. " player's VPs: left-click +1, right-click -1")
+    end
+  end
+  -- a click on a box of the track puts that player's marker there: the top
+  -- row is the blue player's, the bottom row the red player's (past 12, the
+  -- second lap: 13-24)
+  if started then
+    for _, role in ipairs({{seat = blueSeat, name = "Blue", cy = 628}, {seat = redSeat, name = "Red", cy = 712}}) do
+      local lap = (f.vp[role.seat] or 0) > 12 and 12 or 0
+      for space = 1, 12 do
+        local cx = 260 + (space - 1) * 82.3
+        b:hit(px(cx - 41), py(role.cy - 41), 82 * k, 82 * k, "vpSet:" .. role.seat .. ":" .. (space + lap),
+          role.name .. " player: " .. (space + lap) .. " VP")
+      end
+    end
+  end
+  -- the VP markers: blue in the top half of a box, red in the bottom half
+  for _, role in ipairs({{seat = blueSeat, color = C.blue, cy = 628}, {seat = redSeat, color = C.red, cy = 712}}) do
+    local n = f.vp[role.seat] or 0
+    if n > 0 then
+      local lap = n > 12
+      local space = lap and n - 12 or n
+      local cx = 260 + (space - 1) * 82.3
+      local rr = 32 * k
+      local marker = g.markers and g.markers[role.seat] or "generic"
+      if marker == "generic" then
+        b:image(px(cx) - rr, py(role.cy) - rr, 2 * rr, 2 * rr, "ring_fill", role.color)
+        b:image(px(cx) - rr, py(role.cy) - rr, 2 * rr, 2 * rr, "ring_thin", "#F0F0F0")
+      else
+        b:image(px(cx) - rr, py(role.cy) - rr, 2 * rr, 2 * rr, "ring_fill", "#141416")
+        b:image(px(cx) - rr, py(role.cy) - rr, 2 * rr, 2 * rr, "ring_thin", role.color)
+        b:image(px(cx) - 17 * k, py(role.cy) - 17 * k, 34 * k, 34 * k, MARKER_ICON[marker] or "faction_empire", "#F0F0F0")
+      end
+      if lap then
+        local ly = role.cy == 628 and role.cy + 49 or role.cy - 49
+        b:frame(px(cx - 30), py(ly - 13), 60 * k, 26 * k, {fill = "#141416", c = 4})
+        b:text(px(cx - 30), py(ly - 13), 60 * k, 26 * k, "+12", 20, "#FFD23C", "MiddleCenter")
+      end
+    end
+  end
+  return w
+end
+
+-- The Secondary's chart: a box per row and player, marked in the player's colour.
+local function chartBoxes(b, model, g, x, y, h)
+  local chart = g.chart
+  if not chart then return end
+  local k = h / 1039
+  local started = live(model, "round:+")
+  local blueSeat = g.blueSeat or "Blue"
+  for _, role in ipairs({"Blue", "Red"}) do
+    local seat = role == "Blue" and blueSeat or (blueSeat == "Blue" and "Red" or "Blue")
+    local col = chart.cols[role]
+    for r, row in ipairs(chart.rows) do
+      local bx, by = x + col[1] * k, y + row[1] * k
+      local bw, bh = (col[2] - col[1]) * k, (row[2] - row[1]) * k
+      local marked = g.marks and g.marks[seat] and g.marks[seat][tostring(r)]
+      if marked then
+        b:rect(bx + 2, by + 2, bw - 4, bh - 4, role == "Blue" and "#4696FF46" or "#EB463C46")
+        b:check(bx + bw / 2 + 4, by + bh / 2, math.min(bw, bh) * 0.6, SEAT_COLOR[role], 4)
+      end
+      if started then
+        b:hit(bx, by, bw, bh, "mark:" .. seat .. ":" .. r, role .. " player: " .. row[3] .. " VP")
+      end
+    end
+  end
+end
+
+function ComputerViews.game(b, model)
+  local g = model.game or {}
+  local f = model.flow
+  -- the five cards, centred
+  local CY, CH = 158, 400
+  local cards = g.cards or {}
+  if #cards > 0 then
+    local gap = 16
+    local total = 0
+    for _, c in ipairs(cards) do
+      total = total + (c.landscape and math.floor(CH / COMPUTER_CARD_RATIO + 0.5) or math.floor(CH * COMPUTER_CARD_RATIO + 0.5))
+    end
+    total = total + gap * (#cards - 1)
+    local x = (W - total) / 2
+    for _, c in ipairs(cards) do
+      local w = c.landscape and math.floor(CH / COMPUTER_CARD_RATIO + 0.5) or math.floor(CH * COMPUTER_CARD_RATIO + 0.5)
+      ComputerViews.cardLabel(b, x, CY, w, c.label, colorOf(c))
+      if c.image then
+        ComputerViews.card(b, x, CY, CH, c.image, {landscape = c.landscape, native = c.native, id = "zoomGame:" .. c.key, tooltip = c.name})
+        if c.key == "secondary" then chartBoxes(b, model, g, x, CY, CH) end
+      else
+        ComputerViews.emptyCard(b, x, CY, w, CH, colorOf(c))
+      end
+      x = x + w + gap
+    end
+  else
+    noMission(b, f.game == "started" and "No mission on the screen." or "Start the game from SETUP once the mission is set up.")
+  end
+  local TY = CY + CH + 34
+  local cw = board(b, model, g, 44, TY, H - 76 - TY)
+  local KX0, KX1 = 44 + cw + 40, W - 40
+  local blueSeat = g.blueSeat or "Blue"
+  -- three texts: TTS collapses runs of spaces
+
+  -- as the players sit: the blue seat's player first
+  local leftRole = blueSeat == "Blue" and "BLUE" or "RED"
+  local rightRole = blueSeat == "Blue" and "RED" or "BLUE"
+  -- left seat's score, the round, right seat's score: as on the board
+  local third = (KX1 - KX0) / 3
+  b:text(KX0, TY - 6, third, 48, leftRole .. " " .. (f.vp.Blue or 0) .. " VP", 32, leftRole == "BLUE" and C.blue or C.red, "MiddleLeft")
+  b:text(KX0 + third, TY - 6, third, 48, "ROUND " .. (f.round or 1) .. "/" .. COMPUTER_ROUNDS, 32, C.amber, "MiddleCenter")
+  b:text(KX0 + 2 * third, TY - 6, third, 48, rightRole .. " " .. (f.vp.Red or 0) .. " VP", 32, rightRole == "BLUE" and C.blue or C.red, "MiddleRight")
+  local half = (KX0 + KX1) / 2
+  local has = g.hasMission
+  b:key(KX0, TY + 58, half - 8 - KX0, 54, "Deployment zones", {state = g.zones and "ON" or "OFF", on = has and g.zones, size = 24, dim = not has, id = has and "zones" or nil,
+    tooltip = "Show or hide the deployment zones on the battlefield"})
+  b:key(half + 8, TY + 58, KX1 - half - 8, 54, "POI spots", {state = g.poiSpots and "ON" or "OFF", on = has and g.poiSpots, size = 24, dim = not has, id = has and "poiSpots" or nil,
+    tooltip = "Show or hide the spots of the mission's POIs on the battlefield"})
+  local labels = g.markerLabels or {}
+  local function markerLabel(role) return role:sub(1, 1) .. role:sub(2):lower() .. " marker" end
+  b:key(KX0, TY + 126, half - 8 - KX0, 54, markerLabel(leftRole), {state = labels[g.markers and g.markers.Blue or "generic"], size = 24, id = "marker:Blue",
+    tooltip = "The look of this player's VP marker: generic, then each faction in turn"})
+  b:key(half + 8, TY + 126, KX1 - half - 8, 54, markerLabel(rightRole), {state = labels[g.markers and g.markers.Red or "generic"], size = 24, id = "marker:Red",
+    tooltip = "The look of this player's VP marker: generic, then each faction in turn"})
+  local canUndo = live(model, "undo") and g.undo ~= nil
+  b:key(KX0, TY + 194, KX1 - KX0, 54, "Undo", {state = g.undo or "", size = 24, stateSize = 22, dim = not canUndo, id = canUndo and "undo" or nil,
+    tooltip = "Takes back the last change to the VPs, the round or the chart (the last ten)"})
+  local newGame = live(model, "newGame")
+  b:key(KX0, TY + 262, KX1 - KX0, 54, "New game\226\128\166", {dim = not newGame, size = 24, id = newGame and "newGame" or nil,
+    tooltip = "Starts again from MISSION: mission, setup and score are cleared (it asks first)"})
+  if live(model, "back") then
+    ComputerViews.nextOrBack(b, model, KX0, TY + 330, KX1 - KX0, 54, nil)
+  else
+    -- the end of a round: what the two plates by the computer did
+    local tokens = live(model, "round:+")
+    b:key(KX0, TY + 330, half - 8 - KX0, 54, "Return tokens", {size = 24, dim = not tokens, id = tokens and "returnTokens" or nil,
+      tooltip = "Aim, dodge, standby, surge, smoke and observation tokens back to their bags; order tokens to their trays"})
+    b:key(half + 8, TY + 330, KX1 - half - 8, 54, "Remove suppression", {size = 24, dim = not tokens, id = tokens and "removeSuppression" or nil,
+      tooltip = "One suppression token off every unit on the battlefield"})
+  end
+end

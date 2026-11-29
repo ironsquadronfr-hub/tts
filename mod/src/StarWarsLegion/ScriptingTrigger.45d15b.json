@@ -3,15 +3,15 @@
     "GUID": "45d15b",
     "Name": "ScriptingTrigger",
     "Transform": {
-      "posX": 53.62624,
-      "posY": 1.67874813,
-      "posZ": 3.59466028,
+      "posX": 54.2301,
+      "posY": 1.6787,
+      "posZ": 9.7861,
       "rotX": 0,
-      "rotY": 89.1310349,
+      "rotY": 89.131,
       "rotZ": 0,
-      "scaleX": 2.44586444,
-      "scaleY": 0.928060532,
-      "scaleZ": 3.63312244
+      "scaleX": 2.4459,
+      "scaleY": 0.9281,
+      "scaleZ": 3.6331
     },
     "Nickname": "",
     "Description": "",

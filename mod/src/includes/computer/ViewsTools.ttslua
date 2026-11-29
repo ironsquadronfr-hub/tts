@@ -1,0 +1,190 @@
+-- 5 TOOLS: the mockup 5-tools.
+--
+-- model.tools = {language = "en"|"fr", ambienceOff, overlayOptions = {rangeHalf, tokenHalf,
+--   bigCohesion, followCohesion, multiRange}, rules = nil | {doc, docs = {titles}, lecterns = {held}},
+--   decks = nil | {factions, units = {faction = n}, upgrades, commands, battle, total},
+--   clocks = nil | {Blue = seconds, Red = seconds, shown}}
+
+require('!/computer/ViewsGame')
+
+local C = COMPUTER_COLORS
+local W, H = COMPUTER_SCREEN_W, COMPUTER_SCREEN_H
+local live = ComputerViews.live
+
+local function tile(b, x, y, w, h, icon, name, sub, opts)
+  opts = opts or {}
+  b:frame(x, y, w, h, {line = opts.on and C.amber or C.line, width = opts.on and 3 or 2, c = 16,
+    fill = opts.on and C.amberBg or nil})
+  b:image(x + 22, y + 18, 60, 60, icon, opts.dim and C.dim or C.white)
+  if opts.new then
+    b:frame(x + w - 90, y + 18, 70, 30, {line = C.green, c = 6})
+    b:text(x + w - 90, y + 18, 70, 30, "NEW", 18, C.green, "MiddleCenter")
+  end
+  b:text(x + 22, y + 88, w - 44, 40, name, 28, opts.dim and C.grey or C.amber, "MiddleLeft")
+  b:text(x + 22, y + 126, w - 44, 32, sub, 20, C.grey, "MiddleLeft")
+  if opts.id then b:hit(x, y, w, h, opts.id, opts.tooltip) end
+end
+
+local function rulesDialog(b, model, t)
+  local r = t.rules
+  if not r then return end
+  b:rect(0, 0, W, H, "#000000C8")
+  b:hit(0, 0, W, H, "rulesClose")
+  local x, y, w, h = 260, 120, 1400, 840
+  b:frame(x, y, w, h, {line = C.amber, width = 3, fill = C.bg, c = 20})
+  b:text(x + 30, y + 20, 900, 50, "RULES  -  send a document to a lectern", 32, C.amber, "MiddleLeft")
+  b:text(x + 30, y + 80, 640, 34, "1. The document", 24, C.grey, "MiddleLeft")
+  local yy = y + 124
+  for i, title in ipairs(r.docs or {}) do
+    b:key(x + 30, yy, 640, 56, title, {on = r.doc == i, size = 24, id = "rulesDoc:" .. i})
+    yy = yy + 66
+  end
+  b:text(x + 730, y + 80, 640, 34, "2. The lectern (" .. (t.language == "fr" and "VF" or "VO") .. ")", 24, C.grey, "MiddleLeft")
+  yy = y + 124
+  for i, held in ipairs(r.lecterns or {}) do
+    b:key(x + 730, yy, 640, 56, "Lectern " .. i, {state = held, stateSize = 20, size = 24, dim = r.doc == nil,
+      id = r.doc and ("rulesSend:" .. i) or nil})
+    yy = yy + 66
+  end
+  b:key(x + 730, yy + 20, 640, 56, "Rules language", {state = t.language == "fr" and "French (VF)" or "English (VO)", size = 24, id = "language"})
+  b:key(x + w - 330, y + h - 86, 300, 56, "Close", {id = "rulesClose"})
+end
+
+local function hms(sec)
+  sec = math.max(0, math.floor(sec or 0))
+  local h, m, s = math.floor(sec / 3600), math.floor(sec % 3600 / 60), sec % 60
+  return h .. ":" .. (m < 10 and "0" or "") .. m .. ":" .. (s < 10 and "0" or "") .. s
+end
+
+-- Chess clocks: each seat's time, minutes off and on, the same time for both.
+local function clocksDialog(b, c)
+  if not c then return end
+  b:rect(0, 0, W, H, "#000000C8")
+  b:hit(0, 0, W, H, "clocksClose")
+  local x, y, w, h = 300, 140, 1320, 800
+  b:frame(x, y, w, h, {line = C.amber, width = 3, fill = C.bg, c = 20})
+  b:text(x + 30, y + 20, w - 60, 50, "CHESS CLOCKS", 32, C.amber, "MiddleLeft")
+  local yy = y + 100
+  for _, side in ipairs({"Blue", "Red"}) do
+    local color = side == "Blue" and C.blue or C.red
+    b:text(x + 30, yy, 300, 60, side:upper() .. " SEAT", 28, color, "MiddleLeft")
+    b:text(x + 300, yy, 260, 60, hms(c[side]), 40, C.white, "MiddleLeft")
+    local kx = x + 600
+    for _, d in ipairs({{"-300", "-5 min"}, {"-60", "-1 min"}, {"+60", "+1 min"}, {"+300", "+5 min"}}) do
+      b:key(kx, yy + 2, 160, 56, d[2], {size = 24, align = "MiddleCenter", pad = 4, id = "clockSet:" .. side .. ":" .. d[1]})
+      kx = kx + 172
+    end
+    yy = yy + 90
+  end
+  b:text(x + 30, yy + 10, w - 60, 40, "BOTH CLOCKS", 24, C.grey, "MiddleLeft")
+  local kx = x + 30
+  for _, mins in ipairs({60, 75, 90, 105, 120}) do
+    b:key(kx, yy + 56, 230, 60, mins .. " min", {size = 26, align = "MiddleCenter", pad = 4,
+      id = "clockSet:both:" .. (mins * 60), tooltip = "Both clocks to " .. mins .. " minutes"})
+    kx = kx + 248
+  end
+  yy = yy + 160
+  b:key(x + 30, yy, 600, 60, "Clocks on the table", {state = c.shown and "SHOWN" or "HIDDEN", on = c.shown, size = 24,
+    id = "clocksShow", tooltip = "Shows or hides the two clocks and their bar at the top of the screen"})
+  b:key(x + 660, yy, 600, 60, "Pause both", {size = 24, id = "clocksPause", tooltip = "Stops whichever clock is running"})
+  b:text(x + 30, yy + 80, w - 60, 60, "The bar at the top of the screen starts a clock (left-click: the other player's turn, "
+    .. "right-click: pause).", 20, C.grey, "UpperLeft")
+  b:key(x + w - 330, y + h - 86, 300, 60, "Close", {id = "clocksClose"})
+end
+
+-- Card decks: how many cards, all of them or one deck.
+local function decksDialog(b, d)
+  if not d then return end
+  b:rect(0, 0, W, H, "#000000C8")
+  b:hit(0, 0, W, H, "decksClose")
+  local x, y, w, h = 300, 120, 1320, 840
+  b:frame(x, y, w, h, {line = C.amber, width = 3, fill = C.bg, c = 20})
+  b:text(x + 30, y + 20, w - 60, 50, "CARD DECKS", 32, C.amber, "MiddleLeft")
+  b:text(x + 30, y + 74, w - 60, 64, "Every card appears on the table, beside the computer. The table slows down "
+    .. "for a few seconds while they come, longer for many: take only the deck you need.", 22, C.grey, "UpperLeft")
+  local yy = y + 150
+  local kw = (w - 60 - 16) / 2
+  local items = {}
+  for _, f in ipairs(d.factions or {}) do
+    items[#items + 1] = {"units:" .. f, "Units: " .. f:sub(1, 1) .. f:sub(2):lower(), d.units[f]}
+  end
+  items[#items + 1] = {"upgrades", "Upgrades", d.upgrades}
+  items[#items + 1] = {"commands", "Command cards", d.commands}
+  items[#items + 1] = {"battle", "Battle cards (Standard)", d.battle}
+  for i, it in ipairs(items) do
+    local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+    b:key(x + 30 + col * (kw + 16), yy + row * 70, kw, 58, it[2], {state = it[3] .. " cards", size = 24,
+      stateSize = 22, id = "decksSpawn:" .. it[1]})
+  end
+  local by = y + h - 90
+  b:key(x + 30, by, 640, 60, "All decks  -  " .. (d.total or 0) .. " cards", {primary = true, id = "decksSpawn:all"})
+  b:key(x + w - 330, by, 300, 60, "Close", {id = "decksClose"})
+end
+
+function ComputerViews.tools(b, model)
+  local t = model.tools or {}
+  local cols, gap = 4, 16
+  local tw, th = (W - 88 - (cols - 1) * gap) / cols, 168
+  local tiles = {
+    {"icon_files", "Card decks", "Unit, upgrade, command and battle decks", {id = live(model, "cardDecks") and "cardDecks" or nil,
+      tooltip = "Spawns the card decks beside the computer: all of them, or one deck (it says how many cards first)"}},
+    {"icon_fitness", "Debug objects\226\128\166", "Reload every object; removes rulers", {id = live(model, "debugObjects") and "debugObjects" or nil,
+      tooltip = "When objects misbehave: reloads every object on the table and removes the rulers (it asks first)"}},
+    {"icon_books", "Rules", "Rulebooks on the lecterns", {new = true, id = "rules", tooltip = "Puts a rulebook (Core Rulebook, Errata, Battle Forces...) on one of the three lecterns"}},
+    {"icon_translate", "Rules language", "PDFs on the lecterns: " .. (t.language == "fr" and "French" or "English"), {new = true, id = "language", tooltip = "English (VO) or French (VF) for the rulebooks sent to the lecterns from now on"}},
+    {"icon_calculator", "Chess clocks", "Set each player's time", {new = true, id = "clocks",
+      tooltip = "Sets the time on each player's chess clock, shows or hides the clocks, pauses them"}},
+    {"icon_weather", "Table ambience", "Map dust and fog: " .. (t.ambienceOff and "hidden" or "shown"), {new = true, id = "ambience", on = not t.ambienceOff,
+      tooltip = "Shows or hides the dust, fog or mist that some maps bring"}},
+  }
+  for i, ti in ipairs(tiles) do
+    local x0 = 44 + ((i - 1) % cols) * (tw + gap)
+    local y0 = 126 + math.floor((i - 1) / cols) * (th + gap)
+    tile(b, x0, y0, tw, th, ti[1], ti[2], ti[3], ti[4])
+  end
+  -- table options
+  local y0 = 494
+  b:frame(44, y0, W - 88, 150, {line = C.line, c = 18})
+  b:text(70, y0 + 12, 400, 44, "TABLE OPTIONS", 30, C.amber, "MiddleLeft")
+  b:text(330, y0 + 16, 900, 36, "for the whole table, saved with it", 22, C.grey, "MiddleLeft")
+  -- the extended overlays, one switch each
+  local o = t.overlayOptions or {}
+  local opts = {
+    {"rangeHalf", "Range 1/2 band", "A white range 1/2 band on the range rulers, from the base out to 3in"},
+    {"tokenHalf", "Token 1/2 ring", "The Objective and Advantage tokens' R button shows range 1/2, not range 1"},
+    {"bigCohesion", "Big base cohesion", "A cohesion ring for the 100, 120, 150 mm and oblong bases too"},
+    {"followCohesion", "Cohesion follows", "The cohesion ring stays and follows the mini while it is dragged"},
+    {"multiRange", "Several ranges", "The range hotkey keeps several ranges on the table at once, not only the last one"},
+  }
+  local ow = (W - 88 - 52 - 4 * 12) / 5
+  for i, op in ipairs(opts) do
+    local on = o[op[1]] == true
+    b:key(70 + (i - 1) * (ow + 12), y0 + 66, ow, 56, op[2], {state = on and "ON" or "OFF", on = on, size = 21,
+      stateSize = 20, id = "overlays:" .. op[1], tooltip = op[3]})
+  end
+  -- card art
+  y0 = 660
+  b:frame(44, y0, W - 88, 176, {line = C.line, c = 18})
+  b:image(70, y0 + 20, 56, 56, "icon_camera", C.white)
+  b:text(146, y0 + 18, 300, 44, "CARD ART", 30, C.amber, "MiddleLeft")
+  b:text(330, y0 + 22, 1000, 36, "by Legion Helper (legion.takras.net), for this session", 22, C.grey, "MiddleLeft")
+  local kw = (W - 88 - 48 - 3 * 16) / 4
+  local art = live(model, "cardArt")
+  for i, a in ipairs({
+      {"active", "Load active", "cards on the table", "Legion Helper's art for the cards on the table only: the quickest"},
+      {"upgrades", "All upgrades", "", "Legion Helper's art for every upgrade card, on the table and spawned later"},
+      {"all", "All cards", "units, upgrades, commands", "Legion Helper's art for every card: the longest to load"},
+      {"mod", "Mod art", "back to the mod's own", "Back to the mod's own card images"}}) do
+    local x0 = 70 + (i - 1) * (kw + 16)
+    b:key(x0, y0 + 86, kw, 50, a[2], {size = 24, dim = not art, id = art and ("cardArt:" .. a[1]) or nil, tooltip = a[4]})
+    b:text(x0 + 4, y0 + 140, kw, 30, a[3], 18, C.grey, "MiddleLeft")
+  end
+  b:text(70, 868, 120, 40, "MOD", 22, C.amber, "MiddleLeft")
+  b:text(140, 868, 1400, 40, "Star Wars: Legion for TTS  -  the changes of each version are in the Welcome window", 22, C.white, "MiddleLeft")
+  if live(model, "back") then
+    ComputerViews.nextOrBack(b, model, W - 44 - 520, H - 140, 520, 64, nil)
+  end
+  rulesDialog(b, model, t)
+  decksDialog(b, t.decks)
+  clocksDialog(b, t.clocks)
+end

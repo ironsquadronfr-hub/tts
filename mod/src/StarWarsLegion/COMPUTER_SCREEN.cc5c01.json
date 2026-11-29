@@ -1,0 +1,42 @@
+{
+  "Object": {
+    "GUID": "cc5c01",
+    "Name": "BlockSquare",
+    "Transform": {
+      "posX": 56.219,
+      "posY": 6.302,
+      "posZ": -0.89,
+      "rotX": 304.09,
+      "rotY": 90.0,
+      "rotZ": 0.0,
+      "scaleX": 16.0,
+      "scaleY": 0.2,
+      "scaleZ": 9.0
+    },
+    "Nickname": "COMPUTER SCREEN",
+    "Description": "",
+    "GMNotes": "",
+    "ColorDiffuse": {
+      "r": 0.03,
+      "g": 0.03,
+      "b": 0.04
+    },
+    "LayoutGroupSortIndex": 0,
+    "Locked": true,
+    "Grid": true,
+    "Snap": true,
+    "IgnoreFoW": false,
+    "MeasureMovement": false,
+    "DragSelectable": true,
+    "Autoraise": true,
+    "Sticky": true,
+    "Tooltip": false,
+    "GridProjection": false,
+    "HideWhenFaceDown": false,
+    "Hands": false,
+    "LuaScript": "#include ./COMPUTER_SCREEN.cc5c01.lua",
+    "LuaScriptState": "",
+    "XmlUI": ""
+  },
+  "StatesPaths": {}
+}

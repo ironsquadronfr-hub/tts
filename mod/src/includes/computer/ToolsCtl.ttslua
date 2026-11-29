@@ -1,0 +1,240 @@
+-- TOOLS on the computer screen: card decks, Debug objects, the rules
+-- lecterns (document and language), table ambience, the table options and
+-- card art. Part of the screen's script.
+
+-- Debug objects (moved from GAME_CONTROLLER.623b03): reloads every object on
+-- the battlefield and in the players' zones, removes rulers and movement
+-- templates.
+local function removeLockedRulers()
+  for _, obj in pairs(getAllObjects()) do
+    if obj.getName() == "Cohesion Ruler" or obj.getName() == "Range Ruler" then
+      destroyObject(obj)
+    end
+  end
+end
+
+local function reloadObj(selectedObjs)
+  for _, obj in pairs(selectedObjs) do
+    -- the halves are named "Movement Template (A)" and "(B)"
+    if obj.getName():find("^Movement Template") then
+      destroyObject(obj)
+    else
+      obj.reload()
+    end
+  end
+end
+
+function computerDebugObjects()
+  local listBuilder = Brain().getTable("listBuilder")
+  local redZone = getObjectFromGUID(listBuilder.redZoneGUID)
+  local blueZone = getObjectFromGUID(listBuilder.blueZoneGUID)
+  removeLockedRulers()
+  reloadObj(battlefieldZone.getObjects())
+  if redZone then reloadObj(redZone.getObjects()) end
+  if blueZone then reloadObj(blueZone.getObjects()) end
+end
+
+-- CARD DECKS: a window first, that says how many cards each deck is (they
+-- are many, and the table slows down while they appear) and lets the
+-- players take one deck only (Martin, 29/11/2026).
+local DECK_SPOTS = {units = {52.43, 1.42, 32.53}, upgrades = {52.43, 1.84, 29.23},
+  commands = {52.51, 1.42, 26.35}, battle = {52.43, 1.42, 23}}
+
+local function countOf(t)
+  local n = 0
+  for _ in pairs(t or {}) do n = n + 1 end
+  return n
+end
+
+local function deckCounts()
+  local schema = Deck:_getSchema()
+  local c = {units = {}, factions = {}, total = 0}
+  for _, faction in ipairs(Deck:getFactions()) do
+    c.factions[#c.factions + 1] = faction
+    c.units[faction] = countOf(schema.units[faction])
+    c.total = c.total + c.units[faction]
+  end
+  table.sort(c.factions)
+  c.upgrades = countOf(schema.upgrades)
+  c.commands = 0
+  for _, cards in pairs(schema.commands or {}) do c.commands = c.commands + countOf(cards) end
+  c.battle = 0
+  for _, cards in pairs((schema.battlefield or {}).standard or {}) do c.battle = c.battle + countOf(cards) end
+  c.total = c.total + c.upgrades + c.commands + c.battle
+  return c
+end
+
+actions["cardDecks"] = function()
+  view.decks = deckCounts()
+end
+
+actions["decksClose"] = function()
+  view.decks = nil
+end
+
+actions["decksSpawn"] = function(which)
+  view.decks = nil
+  ga_event("Game", "spawnCardDecks", which)
+  local faction = which:match("^units:(.+)$")
+  if which == "all" then
+    spawnCardDecks()
+  elseif faction then
+    Deck:spawnUnitDeck(faction, DECK_SPOTS.units)
+  elseif which == "upgrades" then
+    Deck:spawnUpgradeDeck(DECK_SPOTS.upgrades)
+  elseif which == "commands" then
+    Deck:spawnCommandDeck(DECK_SPOTS.commands)
+  elseif which == "battle" then
+    Deck:spawnBattleDeck(DECK_SPOTS.battle)
+  end
+end
+
+-- Card art from Legion Helper, by takras (see !/LegionHelper), for the session.
+local CARD_ART = {
+  active = "loadLegionHelperActiveArmy",
+  upgrades = "loadLegionHelperUpgrades",
+  all = "loadLegionHelperCards",
+  mod = "restoreModCardArt",
+}
+
+actions["cardArt"] = function(which)
+  local fn = CARD_ART[which]
+  if not fn then return end
+  ga_event("Game", fn)
+  Brain().call(fn)
+end
+
+-- RULES ---------------------------------------------------------------------
+
+actions["rules"] = function()
+  view.rules = {doc = nil, lecterns = computerRulesLecterns()}
+end
+
+actions["rulesDoc"] = function(i)
+  if view.rules then view.rules.doc = tonumber(i) end
+end
+
+actions["rulesSend"] = function(i)
+  local r = view.rules
+  local doc = r and r.doc and RULES_LIBRARY[r.doc]
+  if not doc then return end
+  computerRulesSend(doc.key, tonumber(i), game.tools.language)
+  view.rules = nil
+end
+
+actions["rulesClose"] = function()
+  view.rules = nil
+end
+
+actions["language"] = function()
+  game.tools.language = game.tools.language == "fr" and "en" or "fr"
+  broadcastToAll("Rules lecterns: " .. (game.tools.language == "fr" and "French (VF)" or "English (VO)")
+    .. " for the next document sent.", {0.8, 0.9, 1})
+end
+
+-- CHESS CLOCKS: the time of each seat's clock set from here, without
+-- touching the 3D clocks (Martin, 29/11/2026). The clocks are the two TTS
+-- clock objects of Global (clockGUIDs), shown with the bar at the top of the
+-- screen.
+local function clockOf(side)
+  local guids = Brain().getTable("clockGUIDs") or {}
+  return getObjectFromGUID(guids[side:lower()] or "")
+end
+
+local function clockValue(side)
+  local clock = clockOf(side)
+  local ok, v = pcall(function() return clock.Clock.getValue() end)
+  return ok and tonumber(v) or 0
+end
+
+local function setClock(side, seconds)
+  local clock = clockOf(side)
+  if not clock then return end
+  pcall(function() clock.Clock.setValue(math.max(0, math.floor(seconds))) end)
+end
+
+actions["clocks"] = function()
+  view.clocks = true
+end
+
+actions["clocksClose"] = function()
+  view.clocks = nil
+end
+
+-- clockSet:<Blue|Red|both>:<+n|-n|n> (seconds)
+actions["clockSet"] = function(arg)
+  local side, sign, n = arg:match("^(%a+):([+-]?)(%d+)$")
+  n = tonumber(n)
+  if not n then return end
+  for _, s in ipairs(side == "both" and {"Blue", "Red"} or {side}) do
+    if sign == "+" then
+      setClock(s, clockValue(s) + n)
+    elseif sign == "-" then
+      setClock(s, clockValue(s) - n)
+    else
+      setClock(s, n)
+    end
+  end
+  pcall(function() Brain().call("updateClockButton") end)
+end
+
+actions["clocksShow"] = function()
+  Brain().call("toggleChessClockUI")
+end
+
+actions["clocksPause"] = function(_, player)
+  Brain().call("pauseAllChessClocks", player and player.color or "Grey")
+end
+
+local function clocksModel()
+  if not view.clocks then return nil end
+  return {Blue = clockValue("Blue"), Red = clockValue("Red"),
+    shown = UI.getAttribute("floatingChessClockUI", "active") == "true"}
+end
+
+-- TABLE AMBIENCE: a map's dust, fog or mist, shown or hidden.
+-- Applies the switch to what is on the battlefield. Hiding is not kept by
+-- TTS in a save: it is applied again after a load and after a map is loaded.
+function computerApplyAmbience()
+  if not (game and game.tools) then return end
+  local all = {"White", "Brown", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Grey", "Black"}
+  for _, obj in ipairs(battlefieldZone.getObjects()) do
+    if isMapAmbience(obj) then
+      obj.setInvisibleTo(game.tools.ambienceOff and all or {})
+    end
+  end
+end
+
+actions["ambience"] = function()
+  game.tools.ambienceOff = not game.tools.ambienceOff
+  computerApplyAmbience()
+end
+
+-- TABLE OPTIONS: the extended overlays module's five changes, one switch each
+-- (includes/ExtendedOverlays, OVERLAY_OPTIONS).
+actions["overlays"] = function(name)
+  if name and name ~= "" then
+    Brain().call("toggleOverlayOption", name)
+  else
+    Brain().call("toggleExtendedOverlays")
+  end
+end
+
+function computerNewTools()
+  return {language = "en", ambienceOff = false}
+end
+
+function computerToolsModel()
+  local ok, options = pcall(function() return Brain().call("gGetOverlayOptions") end)
+  local lect = view.rules and view.rules.lecterns
+  local docs = {}
+  for i, doc in ipairs(RULES_LIBRARY or {}) do docs[i] = doc.title end
+  return {
+    language = game.tools.language,
+    ambienceOff = game.tools.ambienceOff,
+    overlayOptions = ok and type(options) == "table" and options or {},
+    rules = view.rules and {doc = view.rules.doc, docs = docs, lecterns = lect} or nil,
+    decks = view.decks,
+    clocks = clocksModel(),
+  }
+end

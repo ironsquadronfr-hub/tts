@@ -1,0 +1,528 @@
+-- MISSION on the computer screen: reading the battle decks, the Standard
+-- build (reveal, four modify turns), Recon, by hand, the side. The rules are
+-- includes/Mission.ttslua; this file keeps the game state of the build
+-- (game.mission, saved with the table) and its keys. Part of the screen's
+-- script (includes/computer/Screen.ttslua).
+
+COMPUTER_SCENARIOS_READ = {standard = true, skirmish = true}
+
+local SLOT_OF_SEAT = {Blue = "advBlue", Red = "advRed"}
+
+local ACTION_LABELS = {
+  replaceObjective = "Replace Objective",
+  replaceSecondary = "Replace Secondary",
+  replaceOwnAdvantage = "Replace your Advantage",
+  forceOpponentAdvantage = "Replace their Advantage",
+  takeBlue = "Become Blue",
+  pass = "Pass",
+}
+
+local HISTORY_LABELS = {
+  replaceObjective = "replaced Objective",
+  replaceSecondary = "replaced Secondary",
+  replaceOwnAdvantage = "replaced their Advantage",
+  forceOpponentAdvantage = "replaced the other's Advantage",
+  takeBlue = "became Blue",
+  pass = "passed",
+}
+
+function computerNewMission()
+  return {cards = {}, replaced = {}, history = {}, errors = {}}
+end
+
+-- The Mission object of a Standard or Recon build (rules engine), saved as
+-- plain data: its random function is put back after a load.
+local engine = nil
+function computerMissionEngine()
+  local m = game.mission
+  if engine == nil and m.engine then
+    engine = setmetatable(m.engine, Mission)
+    engine._random = math.random
+  end
+  return engine
+end
+
+-- Saved without the random function.
+function computerMissionSave()
+  local m = game.mission
+  if m.engine then
+    local copy = {}
+    for k, v in pairs(m.engine) do
+      if k ~= "_random" then copy[k] = v end
+    end
+    return copy
+  end
+  return nil
+end
+
+-- A card in a slot, keeping the one it replaces underneath.
+local function setSlot(slot, card)
+  local m = game.mission
+  local old = m.cards[slot]
+  if old and card and old.name == card.name then return end
+  if old and old.name then
+    m.replaced[slot] = m.replaced[slot] or {}
+    table.insert(m.replaced[slot], old.name)
+  end
+  m.cards[slot] = card and {name = card.name, owner = card.owner, hidden = card.hidden} or nil
+end
+
+-- The engine's cards into the slots (by seat for the Advantages).
+local function syncCards(hidden)
+  local e = computerMissionEngine()
+  if not e then return end
+  local function c(card)
+    if not card then return nil end
+    return {name = card.name, owner = card.owner, hidden = hidden}
+  end
+  setSlot("objective", c(e.cards.objective))
+  setSlot("secondary", c(e.cards.secondary))
+  setSlot("advBlue", c(e.cards.advantage.Blue))
+  setSlot("advRed", c(e.cards.advantage.Red))
+end
+
+-- The battle deck on a player's deck mount and zone.
+local function readBattleDeck(seat)
+  local listBuilder = Brain().getTable("listBuilder")
+  local zone = getObjectFromGUID(seat == "Red" and listBuilder.redDeckZoneGUID or listBuilder.blueDeckZoneGUID)
+  local names = {}
+  for _, obj in ipairs(zone and zone.getObjects() or {}) do
+    if obj.type == "Deck" then
+      for _, entry in ipairs(obj.getObjects()) do
+        local name = entry.nickname
+        if name == nil or name == "" then name = entry.name end
+        table.insert(names, name)
+      end
+    elseif obj.type == "Card" then
+      table.insert(names, obj.getName())
+    end
+  end
+  return names
+end
+
+local function readScenario(seat)
+  local listBuilder = Brain().getTable("listBuilder")
+  local mount = getObjectFromGUID(seat == "Red" and listBuilder.redDeckMountGUID or listBuilder.blueDeckMountGUID)
+  local scenario = mount and mount.call("getScenario") or nil
+  if scenario == "" then scenario = nil end
+  return Deck:_scenarioKey(scenario), scenario
+end
+
+-- Reads both decks. Returns the event for the flow: decks:standard,
+-- decks:recon or decks:error, with the reasons kept in game.mission.errors.
+local function readMissionDecks()
+  local m = game.mission
+  m.errors, m.decks = {}, nil
+  local errors = m.errors
+  local function err(seat, text, warn)
+    errors[#errors + 1] = {seat = seat, text = text, warn = warn}
+  end
+  local decks, scenario = {}, nil
+  local ok = true
+  for _, seat in ipairs({"Blue", "Red"}) do
+    local key, shown = readScenario(seat)
+    if not COMPUTER_SCENARIOS_READ[key] then
+      err(seat, "the deck on your deck mount is \"" .. tostring(shown or "none") .. "\": only Standard and Recon decks are read.")
+      ok = false
+    elseif scenario and scenario ~= key then
+      err(nil, "Both battle decks must be the same type.")
+      ok = false
+    else
+      scenario = key
+      if key ~= "skirmish" then
+        local names = readBattleDeck(seat)
+        if #names == 0 then
+          err(seat, "no battle deck in your deck zone.")
+          ok = false
+        else
+          local split, unknown = Deck:splitBattleDeck(names, key)
+          for _, name in ipairs(unknown) do
+            err(seat, "\"" .. name .. "\" is not a " .. (key == "standard" and "Standard" or key) .. " battle card: ignored.", true)
+          end
+          for _, kind in ipairs(MISSION_KINDS) do
+            local count = #split[kind]
+            local label = Deck.BATTLE_KINDS[kind].label
+            local plural = label == "Secondary" and "Secondaries" or label .. "s"
+            if count ~= 3 then
+              err(seat, count .. " " .. (count == 1 and label or plural) .. " in the deck: a Standard deck needs 3.")
+              ok = false
+            end
+          end
+          decks[seat] = split
+        end
+      end
+    end
+  end
+  if not ok then
+    for _, e in ipairs(errors) do
+      broadcastToAll((e.seat and (e.seat .. " player: ") or "") .. e.text, e.warn and {1, 0.8, 0.4} or {1, 0.4, 0.4})
+    end
+    return "decks:error"
+  end
+  m.scenario = scenario
+  if scenario == "skirmish" then
+    return "decks:recon"
+  end
+  m.decks = decks
+  return "decks:standard"
+end
+
+actions["readDecks"] = function()
+  game.mission = computerNewMission()
+  engine = nil
+  press("readDecks")
+  local event = readMissionDecks()
+  flow = ComputerFlow.report(flow, event)
+end
+
+actions["buildByHand"] = function()
+  game.mission = computerNewMission()
+  engine = nil
+  game.mission.manual = true
+  press("buildByHand")
+end
+
+actions["blueIs"] = function(seat)
+  local m = game.mission
+  press("blueIs:" .. seat)
+  m.blueSeat = seat
+  if flow.kind == "standard" then
+    m.engine = Mission:create({red = m.decks.Red, blue = m.decks.Blue, blueSeat = seat})
+    engine = nil
+    computerMissionEngine()
+  elseif flow.kind == "recon" then
+    m.engine = Mission:createRecon({pool = Deck:getBattleCardPool("skirmish"), blueSeat = seat})
+    engine = nil
+    computerMissionEngine()
+    -- drawn at random, hidden until the setup
+    syncCards(true)
+  end
+  broadcastToAll(seat .. " seat is the blue player.", {0.8, 0.9, 1})
+end
+
+local function reveal(kind)
+  local e = computerMissionEngine()
+  e:revealOpening(kind)
+  syncCards(false)
+  press(kind == "objective" and "revealObjective" or "revealSecondary")
+  game.mission.history = {}
+end
+
+actions["revealObjective"] = function() reveal("objective") end
+actions["revealSecondary"] = function() reveal("secondary") end
+
+-- The flow key of a modify action (for who may press it).
+function computerActionKey(action)
+  if action == "pass" then return "pass" end
+  if action == "takeBlue" then return "becomeBlue" end
+  return "replace"
+end
+
+actions["act"] = function(action)
+  local e = computerMissionEngine()
+  local seat = ComputerFlow.actingSeat(flow)
+  if not e or e:currentSeat() ~= seat then return end
+  local allowedNow = false
+  for _, a in ipairs(e:availableActions(seat)) do
+    if a == action then allowedNow = true end
+  end
+  if not allowedNow then return end
+  local drawn = e:modify(seat, action)
+  local message = seat .. " player: " .. ACTION_LABELS[action]
+  if drawn then message = message .. " -> " .. drawn.name end
+  broadcastToAll(message, {0.8, 0.9, 1})
+  if e.reshuffled then
+    broadcastToAll(e.reshuffled.seat .. " player: " .. Deck.BATTLE_KINDS[e.reshuffled.kind].label .. " deck reshuffled", {0.8, 0.9, 1})
+    e.reshuffled = nil
+  end
+  syncCards(false)
+  table.insert(game.mission.history, seat .. " " .. HISTORY_LABELS[action])
+  press(computerActionKey(action))
+  game.mission.blueSeat = flow.blueSeat
+end
+
+-- The side: the blue player keeps it or takes the other one (the map turns).
+local function chooseSide(flip)
+  local m = game.mission
+  if flip then
+    flipMap()
+  end
+  local e = computerMissionEngine()
+  if e then
+    -- Recon cards were hidden until now
+    syncCards(false)
+  end
+  m.flipped = flip
+  m.final = {
+    scenario = m.scenario or "standard",
+    objective = m.cards.objective and m.cards.objective.name,
+    secondary = m.cards.secondary and m.cards.secondary.name,
+    advantage = {
+      Blue = m.cards.advBlue and m.cards.advBlue.name,
+      Red = m.cards.advRed and m.cards.advRed.name,
+    },
+    blueSeat = flow.blueSeat,
+  }
+  press(flip and "flipSide" or "keepSide")
+  computerSetupReset()
+  broadcastToAll("Mission built. Objective: " .. tostring(m.final.objective) .. ". Secondary: " .. tostring(m.final.secondary)
+    .. ". Blue Advantage: " .. tostring(m.final.advantage[flow.blueSeat]) .. ". Red Advantage: "
+    .. tostring(m.final.advantage[Mission.otherSeat(flow.blueSeat)]) .. ".", {0.8, 0.9, 1})
+  if flip and game.map.preview then
+    Wait.time(function()
+      game.map.preview = computerReadPreview(game.map.preview.title)
+      computerDraw()
+    end, 0.5)
+  end
+end
+
+actions["keepSide"] = function() chooseSide(false) end
+actions["flipSide"] = function() chooseSide(true) end
+
+-- BY HAND ---------------------------------------------------------------------
+
+-- The kind and slot of a card dropped or picked: nil and why when it is not a
+-- battle card of the mission's deck type.
+local SLOT_OF_KIND = {objective = "objective", secondary = "secondary"}
+
+local function kindOf(name, scenario)
+  local key = Deck:getBattleCardType(name, scenario)
+  for kind, info in pairs(Deck.BATTLE_KINDS) do
+    if info.key == key or (key == "conditions" and kind == "advantage") then return kind end
+  end
+  return nil
+end
+
+local function scenarioOf(name)
+  local order = {"standard", "skirmish"}
+  for _, s in ipairs(Deck:getBattleCardScenarios()) do
+    if s ~= "standard" and s ~= "skirmish" then order[#order + 1] = s end
+  end
+  for _, s in ipairs(order) do
+    if kindOf(name, s) then return s end
+  end
+  return nil
+end
+
+local function scenarioLabel(s)
+  if s == "skirmish" then return "Recon" end
+  return (s or ""):sub(1, 1):upper() .. (s or ""):sub(2)
+end
+
+-- Sets a card by hand. seat: who dropped it (for an Advantage). Returns
+-- true, or false and the reason.
+function computerSetManualCard(name, seat, slotWanted)
+  local m = game.mission
+  if flow.mission ~= "cards" then return false, "The mission is not being built by hand." end
+  local scenario = m.scenario or scenarioOf(name)
+  local kind = scenario and kindOf(name, scenario)
+  if not kind then
+    if m.scenario and scenarioOf(name) then
+      return false, "\"" .. name .. "\" is a " .. scenarioLabel(scenarioOf(name)) .. " card: this mission is " .. scenarioLabel(m.scenario) .. "."
+    end
+    return false, "\"" .. name .. "\" is not a battle card."
+  end
+  local slot = SLOT_OF_KIND[kind]
+  if kind == "advantage" then
+    if slotWanted == "advBlue" or slotWanted == "advRed" then
+      slot = slotWanted
+    elseif seat and SLOT_OF_SEAT[seat] then
+      slot = SLOT_OF_SEAT[seat]
+    else
+      slot = m.cards.advBlue and "advRed" or "advBlue"
+    end
+  end
+  if slotWanted and slotWanted ~= slot then
+    return false, "\"" .. name .. "\" is an " .. Deck.BATTLE_KINDS[kind].label .. ", not for this slot."
+  end
+  m.scenario = scenario
+  m.deckType = scenarioLabel(scenario)
+  local wasEmpty = m.cards[slot] == nil
+  setSlot(slot, {name = name, owner = seat})
+  m.rejected = nil
+  if wasEmpty then
+    flow = ComputerFlow.report(flow, "cardDropped")
+  end
+  broadcastToAll("Mission card: " .. name .. " (" .. Deck.BATTLE_KINDS[kind].label .. ")", {0.8, 0.9, 1})
+  return true
+end
+
+-- The list to pick from, for a slot.
+local function pickerItems(slot)
+  local m = game.mission
+  local kind = slot == "objective" and "objective" or slot == "secondary" and "secondary" or "advantage"
+  local names = Deck:getBattleCardNamesByType(Deck.BATTLE_KINDS[kind].key, m.scenario or "standard")
+  table.sort(names)
+  return names
+end
+
+local function firstEmptySlot()
+  for _, s in ipairs(COMPUTER_MISSION_SLOTS) do
+    if not game.mission.cards[s.key] then return s.key end
+  end
+  return "objective"
+end
+
+actions["pickCard"] = function()
+  local slot = firstEmptySlot()
+  view.picker = {slot = slot, items = pickerItems(slot), page = 1}
+end
+
+actions["pickSlot"] = function(slot)
+  view.picker = {slot = slot, items = pickerItems(slot), page = 1}
+end
+
+actions["pickPage"] = function(sign)
+  local p = view.picker
+  if p then p.page = math.max(1, (p.page or 1) + (sign == "+" and 1 or -1)) end
+end
+
+actions["pickClose"] = function()
+  view.picker = nil
+end
+
+actions["pick"] = function(i, player)
+  local p = view.picker
+  local name = p and p.items[tonumber(i)]
+  if not name then return end
+  local ok, why = computerSetManualCard(name, player.color, p.slot)
+  if not ok then
+    game.mission.rejected = why
+  end
+  view.picker = nil
+end
+
+-- A battle card dropped in front of the screen while building by hand: read,
+-- shown, and sent back where it was taken from.
+local pickedFrom = {}
+
+function onObjectPickUp(color, obj)
+  if obj.type == "Card" then
+    pickedFrom[obj.getGUID()] = {pos = obj.getPosition(), rot = obj.getRotation()}
+  end
+end
+
+local function inFrontOfScreen(p)
+  local me = self.getPosition()
+  return p.x > me.x - 9 and p.x < me.x + 1 and math.abs(p.z - me.z) < 8.5 and p.y > 1.5
+end
+
+function onObjectDrop(color, obj)
+  if obj.type ~= "Card" or flow == nil or flow.mission ~= "cards" then return end
+  if not inFrontOfScreen(obj.getPosition()) then return end
+  local name = obj.getName()
+  local ok, why = computerSetManualCard(name ~= "" and name or "a card", color)
+  if not ok then
+    game.mission.rejected = "Not taken: " .. why
+    pcall(function() broadcastToColor(why, color, {1, 0.6, 0.4}) end)
+  end
+  -- back where the player took it from
+  local from = pickedFrom[obj.getGUID()]
+  if from then
+    obj.setPositionSmooth(from.pos, false, true)
+    obj.setRotationSmooth(from.rot, false, true)
+  end
+  computerDraw()
+end
+
+-- RESTART, ZOOM -----------------------------------------------------------------
+
+function computerMissionRestart()
+  game.mission = computerNewMission()
+  engine = nil
+  view.picker = nil
+  computerSetupReset()
+  computerScoreReset()
+end
+
+actions["zoom"] = function(slot)
+  local m = game.mission
+  local card = m.cards[slot]
+  if not card or card.hidden then return end
+  view.zoom = {slot = slot}
+end
+
+actions["zoomGame"] = function(slot)
+  view.zoom = {slot = slot, game = true}
+end
+
+actions["zoomClose"] = function()
+  view.zoom = nil
+end
+
+-- The model of the MISSION screen.
+COMPUTER_PICKER_PER_PAGE = 12
+
+-- The list to pick from, with the images of the page shown (an image is a
+-- screen asset: only the twelve on show are loaded).
+local function pickerModel(img, scenario)
+  local p = view.picker
+  if not p then return nil end
+  local kind = p.slot == "objective" and "objective" or p.slot == "secondary" and "secondary" or "advantage"
+  local per = COMPUTER_PICKER_PER_PAGE
+  local pages = math.max(1, math.ceil(#p.items / per))
+  p.page = math.min(math.max(1, p.page or 1), pages)
+  local images = {}
+  for i = (p.page - 1) * per + 1, math.min(#p.items, p.page * per) do
+    images[i] = img(Deck:getBattleCardImage(kind, p.items[i], scenario))
+  end
+  return {slot = p.slot, items = p.items, page = p.page, images = images}
+end
+
+function computerMissionModel(img)
+  local m = game.mission
+  local scenario = m.scenario or "standard"
+  local cards = {}
+  for _, s in ipairs(COMPUTER_MISSION_SLOTS) do
+    local card = m.cards[s.key]
+    if card then
+      cards[s.key] = {
+        name = card.name,
+        hidden = card.hidden,
+        image = not card.hidden and img(Deck:getBattleCardImage(s.kind, card.name, scenario)) or nil,
+        replaced = m.replaced[s.key],
+      }
+    end
+  end
+  local actionsList = {}
+  local e = flow.mission == "modify" and computerMissionEngine() or nil
+  if e then
+    for _, a in ipairs(e:availableActions(ComputerFlow.actingSeat(flow))) do
+      local label = ACTION_LABELS[a]
+      if a == "forceOpponentAdvantage" then
+        label = "Replace " .. Mission.otherSeat(ComputerFlow.actingSeat(flow)) .. "'s Advantage"
+      end
+      actionsList[#actionsList + 1] = {id = a, label = label}
+    end
+  end
+  local decks = nil
+  if m.decks and flow.kind == "standard" then
+    decks = {}
+    for _, seat in ipairs({"Blue", "Red"}) do
+      decks[seat] = m.decks[seat] and {
+        objective = m.decks[seat].objective,
+        secondary = m.decks[seat].secondary,
+        advantage = m.decks[seat].advantage,
+      } or {}
+    end
+  end
+  local f = m.final
+  return {
+    kind = flow.kind,
+    cards = cards,
+    decks = decks,
+    errors = m.errors,
+    history = m.history,
+    rejected = m.rejected,
+    deckType = m.deckType,
+    actions = actionsList,
+    picker = pickerModel(img, scenario),
+    -- the Advantage slots are the seats' (left the blue seat's): once the
+    -- blue player is known, each is named and coloured by its player's role
+    slotRoles = m.blueSeat and {advBlue = m.blueSeat == "Blue" and "Blue" or "Red",
+      advRed = m.blueSeat == "Blue" and "Red" or "Blue"} or nil,
+    -- by role: the blue player's Advantage, wherever they sit
+    summary = f and {objective = f.objective, secondary = f.secondary, advBlue = f.advantage[f.blueSeat],
+      advRed = f.advantage[Mission.otherSeat(f.blueSeat)]},
+  }
+end

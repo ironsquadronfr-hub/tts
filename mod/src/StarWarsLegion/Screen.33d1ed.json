@@ -3,15 +3,15 @@
     "GUID": "33d1ed",
     "Name": "Custom_Model",
     "Transform": {
-      "posX": 59.3000069,
-      "posY": 2.22288871,
-      "posZ": -0.933871031,
-      "rotX": -0.00160560175,
-      "rotY": -0.000159360919,
+      "posX": 57.6551,
+      "posY": 3.2683,
+      "posZ": -0.934,
+      "rotX": -0.0016,
+      "rotY": -0.0002,
       "rotZ": 325.91,
-      "scaleX": 2.26885438,
-      "scaleY": 4.63656855,
-      "scaleZ": 5.828329
+      "scaleX": 3.0969,
+      "scaleY": 6.3289,
+      "scaleZ": 9.5924
     },
     "Nickname": "Screen",
     "Description": "",

@@ -1,0 +1,231 @@
+-- XML drawing for the computer screen: an object UI of 1920 x 1080 "pixels",
+-- origin at the top left, y downwards.
+--
+-- The datapad frames have cut corners, which the XML UI cannot draw: a frame
+-- is four edges plus four small corner images (white, tinted by `color`),
+-- one set for the fill and one for the line. Two images serve every size.
+--
+-- Pure string building, no TTS call: tool/test/ComputerScreenViews.test.lua
+-- renders every screen outside TTS.
+
+ComputerXml = {}
+
+COMPUTER_SCREEN_W = 1920
+COMPUTER_SCREEN_H = 1080
+
+-- The datapad palette: one role per colour (amber = live or current, blue and
+-- red = the players, green = done, grey = secondary, dim = cannot be pressed).
+COMPUTER_COLORS = {
+  bg = "#050608",
+  line = "#585C62",
+  grey = "#969696",
+  white = "#EBEBEB",
+  dim = "#5F5F5F",
+  amber = "#E2C700",
+  amberBg = "#302800",
+  amberDim = "#6E600C",
+  amberDimBg = "#1E1A04",
+  blue = "#4696FF",
+  red = "#EB463C",
+  green = "#5AC878",
+  ink = "#0A0A0A",
+  grid = "#1E2834",
+  preview = "#3C78A0",
+  piece = "#96C8E6",
+  pieceBg = "#0E1E2C",
+  stepOff = "#323438",
+}
+
+local Builder = {}
+Builder.__index = Builder
+
+function ComputerXml.new()
+  return setmetatable({parts = {}, tips = {}}, Builder)
+end
+
+function Builder:add(s)
+  self.parts[#self.parts + 1] = s
+end
+
+function Builder:build()
+  return table.concat(self.parts, "\n")
+end
+
+-- XML text: the five characters XML reserves, and every character outside
+-- ASCII as a numeric entity (TTS reads the XML string byte by byte: a UTF-8
+-- "…" came out as three wrong characters).
+local function entities(s)
+  return (s:gsub("[\194-\244][\128-\191]+", function(seq)
+    local c = seq:byte(1)
+    local n, cp
+    if c >= 240 then n, cp = 4, c - 240 elseif c >= 224 then n, cp = 3, c - 224 else n, cp = 2, c - 192 end
+    if #seq ~= n then return "?" end
+    for i = 2, n do cp = cp * 64 + (seq:byte(i) - 128) end
+    return "&#" .. cp .. ";"
+  end))
+end
+
+function ComputerXml.escape(s)
+  s = tostring(s or "")
+  -- most texts need nothing: one search instead of seven substitutions
+  if not s:find("[&<>\"'\128-\255]") and not s:find("  ", 1, true) then
+    return s
+  end
+  -- TTS collapses runs of spaces: every second one becomes a no-break space
+  s = s:gsub("  ", " \194\160")
+  return entities((s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"):gsub("'", "&apos;")))
+end
+local esc = ComputerXml.escape
+
+-- An element placed by its top left corner (x, y) and its size, in pixels.
+local floor = math.floor
+local function at(x, y, w, h)
+  return 'rectAlignment="UpperLeft" offsetXY="' .. floor(x + 0.5) .. ' ' .. -floor(y + 0.5)
+    .. '" width="' .. floor(w + 0.5) .. '" height="' .. floor(h + 0.5) .. '"'
+end
+ComputerXml.at = at
+
+-- Plain concatenation throughout: string.format is slow in TTS's Lua
+-- (measured 29/11/2026: a frame of 16 elements cost 1.6 ms with it).
+function Builder:rect(x, y, w, h, color)
+  if w <= 0 or h <= 0 then return end
+  local parts = self.parts
+  parts[#parts + 1] = '<Panel ' .. at(x, y, w, h) .. ' color="' .. color .. '" raycastTarget="false" />'
+end
+
+function Builder:image(x, y, w, h, image, color, extra)
+  local parts = self.parts
+  parts[#parts + 1] = '<Image ' .. at(x, y, w, h) .. ' image="' .. image .. '" color="' .. (color or "#FFFFFF")
+    .. '" raycastTarget="false" ' .. (extra or "") .. '/>'
+end
+
+-- A frame with cut corners. opts: line (colour, or nil for none), width (2 or
+-- 3), fill (colour, or nil), c (the corner, in pixels; 14 by default).
+-- Frames are most of the screen and rarely change from one draw to the next:
+-- each one is built once and kept (a few hundred strings at most).
+local frameCache = {}
+
+function Builder:frame(x, y, w, h, opts)
+  opts = opts or {}
+  local key = floor(x) .. "," .. floor(y) .. "," .. floor(w) .. "," .. floor(h) .. "," .. tostring(opts.line) .. ","
+    .. tostring(opts.fill) .. "," .. tostring(opts.c) .. "," .. tostring(opts.width)
+  local cached = frameCache[key]
+  if cached then
+    local parts = self.parts
+    parts[#parts + 1] = cached
+    return
+  end
+  local start = #self.parts
+  self:frameParts(x, y, w, h, opts)
+  local built = table.concat(self.parts, "\n", start + 1)
+  for i = #self.parts, start + 1, -1 do self.parts[i] = nil end
+  self.parts[start + 1] = built
+  frameCache[key] = built
+end
+
+function Builder:frameParts(x, y, w, h, opts)
+  local c = opts.c or 14
+  local fill, line, t = opts.fill, opts.line, opts.width or 2
+  if fill then
+    self:rect(x + c, y, w - 2 * c, h, fill)
+    self:rect(x, y + c, c, h - 2 * c, fill)
+    self:rect(x + w - c, y + c, c, h - 2 * c, fill)
+    self:image(x, y, c, c, "corner_fill_tl", fill)
+    self:image(x + w - c, y, c, c, "corner_fill_tr", fill)
+    self:image(x + w - c, y + h - c, c, c, "corner_fill_br", fill)
+    self:image(x, y + h - c, c, c, "corner_fill_bl", fill)
+  end
+  if line then
+    local k = t >= 3 and "corner_line3_" or "corner_line2_"
+    self:rect(x + c, y, w - 2 * c, t, line)
+    self:rect(x + c, y + h - t, w - 2 * c, t, line)
+    self:rect(x, y + c, t, h - 2 * c, line)
+    self:rect(x + w - t, y + c, t, h - 2 * c, line)
+    self:image(x, y, c, c, k .. "tl", line)
+    self:image(x + w - c, y, c, c, k .. "tr", line)
+    self:image(x + w - c, y + h - c, c, c, k .. "br", line)
+    self:image(x, y + h - c, c, c, k .. "bl", line)
+  end
+end
+
+-- Text. align: an XML alignment (MiddleLeft by default); opts.bold.
+function Builder:text(x, y, w, h, s, size, color, align, opts)
+  local bold, overflow = opts and opts.bold, opts and opts.overflow
+  local parts = self.parts
+  parts[#parts + 1] = '<Text ' .. (opts and opts.id and ('id="' .. opts.id .. '" ') or '') .. at(x, y, w, h) .. ' fontSize="' .. floor(size or 28) .. '" color="'
+    .. (color or COMPUTER_COLORS.white) .. '" alignment="' .. (align or "MiddleLeft") .. '" fontStyle="'
+    .. (bold and "Bold" or "Normal") .. '" horizontalOverflow="' .. (overflow and "Overflow" or "Wrap")
+    .. (opts and opts.fit and ('" resizeTextForBestFit="true" resizeTextMinSize="14" resizeTextMaxSize="' .. floor(size or 28)) or '')
+    .. '" raycastTarget="false">' .. esc(s) .. '</Text>'
+end
+
+-- A clickable area over what is drawn under it: the key `id` goes to
+-- onComputerKey(player, mouseButton, id) in the screen's script.
+function Builder:hit(x, y, w, h, id, tooltip)
+  local parts = self.parts
+  parts[#parts + 1] = '<Button id="' .. esc(id) .. '" ' .. at(x, y, w, h)
+    .. ' color="#00000000" onClick="onComputerKey"'
+    -- TTS draws a tooltip stretched and askew on the tilted screen: the
+    -- key's hint goes in the help line instead, while the pointer is on it
+    .. (tooltip and ' onMouseEnter="onComputerHover" onMouseExit="onComputerHoverEnd"' or '') .. ' />'
+  if tooltip then self.tips[id] = tooltip end
+end
+
+-- A small right-pointing triangle (the separators of tabs and steps): its
+-- left edge at x, its point at x + w, centred on y.
+function Builder:arrow(x, y, w, h, color)
+  self:image(x, y - h / 2, w, h, "arrow_r", color)
+end
+
+-- A tick (the font has none): an image, tinted.
+function Builder:check(cx, cy, size, color)
+  self:image(cx - size * 0.6, cy - size * 0.6, size * 1.2, size * 1.2, "check", color)
+end
+
+-- A key of the screen (the mockups' `key`). opts: on (live, amber), dim
+-- (greyed), primary (the amber NEXT key of a step), state (text on the
+-- right), size (font), id (clickable), tooltip.
+function Builder:key(x, y, w, h, label, opts)
+  opts = opts or {}
+  local C = COMPUTER_COLORS
+  if opts.primary then
+    if opts.dim then
+      self:frame(x, y, w, h, {line = C.amberBg, width = 3, c = 12, fill = C.amberDimBg})
+      self:text(x, y, w, h, label, 30, C.amberDim, "MiddleCenter")
+    else
+      self:frame(x, y, w, h, {line = C.amber, width = 3, c = 12, fill = C.amber})
+      self:text(x, y, w, h, label, 30, C.ink, "MiddleCenter")
+    end
+  else
+    self:frame(x, y, w, h, {line = opts.on and C.amber or (opts.color or C.line), width = opts.on and 3 or 2, c = 12,
+      fill = opts.on and C.amberBg or C.bg})
+    local col = opts.dim and C.dim or (opts.on and C.amber or (opts.textColor or C.white))
+    local pad = opts.pad or 18
+    if opts.state then
+      -- the label stops before the state (LOADED...), and shrinks to fit
+      local room = #opts.state * (opts.stateSize or 28) * 0.62 + 16
+      self:text(x + pad, y, w - 2 * pad - room, h, label, opts.size or 28, col, opts.align or "MiddleLeft", {fit = true})
+    else
+      self:text(x + pad, y, w - 2 * pad, h, label, opts.size or 28, col, opts.align or "MiddleLeft")
+    end
+    if opts.state then
+      self:text(x + 18, y, w - 40, h, opts.state, opts.stateSize or 28, opts.on and C.amber or "#787878", "MiddleRight")
+    end
+  end
+  if opts.id then
+    self:hit(x, y, w, h, opts.id, opts.tooltip)
+  end
+end
+
+-- The screen's root panel: 1920 x 1080 laid on the screen object. The
+-- object is a 1 x 1 square stretched to 16 x 0.2 x 9: its UI is scaled back
+-- by 1/19.2 x 1/10.8 so the 1920 x 1080 pixels cover its 16 x 9 face
+-- (measured with a test chart at the table, 29/11/2026).
+function ComputerXml.open(b)
+  b:add(string.format('<Panel id="computerRoot" position="0 0 -52" rotation="0 0 0" width="%d" height="%d" scale="0.0521 0.0926 1" color="%s">',
+    COMPUTER_SCREEN_W, COMPUTER_SCREEN_H, COMPUTER_COLORS.bg))
+end
+
+function ComputerXml.close(b)
+  b:add("</Panel>")
+end

@@ -1,0 +1,348 @@
+-- SETUP on the computer screen: the table set up for the mission built on
+-- MISSION (game.mission.final), item by item, in rules order: deployment
+-- zones, the Objective (its tokens and POIs on the map's spots), the
+-- Secondary, the blue player's Advantage, then the red player's. The
+-- Objective and the Secondary come in a bag; an Advantage comes as its card,
+-- face up, with its tokens on it, on its player's side of the screen.
+--
+-- Place everything only puts back what is missing: each item's objects are
+-- tagged, so an item whose objects are still on the table is not placed
+-- twice. Part of the screen's script.
+
+COMPUTER_SETUP_TAG = "ComputerSetup"
+
+COMPUTER_SETUP_ITEMS = {"zones", "objective", "secondary", "advBluePlayer", "advRedPlayer"}
+
+function computerNewSetup()
+  -- the two switches say what is on the table: off until something is placed
+  return {items = {}, errors = {}, zones = false, poiSpots = false}
+end
+
+-- The card and data key of an item, from the built mission.
+local function itemCard(item)
+  local f = game.mission.final
+  if not f then return nil end
+  local blue = f.blueSeat
+  local red = Mission.otherSeat(blue)
+  if item == "zones" or item == "objective" then
+    return f.objective, Deck.BATTLE_KINDS.objective.key
+  elseif item == "secondary" then
+    return f.secondary, Deck.BATTLE_KINDS.secondary.key
+  elseif item == "advBluePlayer" then
+    return f.advantage[blue], Deck.BATTLE_KINDS.advantage.key
+  elseif item == "advRedPlayer" then
+    return f.advantage[red], Deck.BATTLE_KINDS.advantage.key
+  end
+end
+
+-- The card data key of the items that come in a bag (spawnObjs, SetupEngine).
+local SPAWN_KEY = {objective = "deployment", secondary = "objective"}
+
+local function tagOf(item)
+  return COMPUTER_SETUP_TAG .. ":" .. item
+end
+
+local function objectsOf(item)
+  local name, key = itemCard(item)
+  if not name then return {} end
+  return Deck:getBattleCardObjects(name, key, game.mission.final.scenario)
+end
+
+local ADVANTAGE_ITEMS = {advBluePlayer = true, advRedPlayer = true}
+-- Where each Advantage card goes: at both ends of the row in front of the
+-- screen (SetupEngine spawnObjs puts the bags between them).
+local SEAT_SPOT = {Blue = {50, 1.2, 5.5}, Red = {50, 1.2, -7}}
+
+-- An Advantage goes on its player's side: the blue player may sit at the red
+-- seat (Martin, 29/11/2026).
+local function advantageSpot(item)
+  local blue = game.mission.final.blueSeat or "Blue"
+  local seat = item == "advBluePlayer" and blue or Mission.otherSeat(blue)
+  return SEAT_SPOT[seat]
+end
+
+-- Is the item on the table now? "none" = nothing to place.
+local function present(item)
+  if item == "zones" then
+    local zone = Deck:getDeploymentBoundary(game.mission.final.objective or "", game.mission.final.scenario)
+    if not zone or #zone == 0 then return "none" end
+    for _, obj in ipairs(battlefieldZone.getObjects()) do
+      if obj.getName() == "Deployment Boundary" then return true end
+    end
+    return false
+  end
+  -- an Advantage always has its card to place, tokens or not
+  if not ADVANTAGE_ITEMS[item] and #objectsOf(item) == 0 then return "none" end
+  return #getObjectsWithTag(tagOf(item)) > 0
+end
+
+-- A token taken out of an item's bag keeps the bag's tag: Clear setup takes it
+-- away, and Save map leaves it out of the cartridge.
+-- The cards whose token the rules call by another name.
+ADVANTAGE_TOKEN_NAMES = {["SCRAMBLED ORDERS"] = "Comms Scrambler"}
+
+-- An Advantage token takes the name of its card ("Coordinated Strike"), so
+-- the players know what it is for.
+function onObjectLeaveContainer(container, obj)
+  for _, tag in ipairs(container.getTags()) do
+    if tag:find("^" .. COMPUTER_SETUP_TAG .. ":") then
+      obj.addTag(tag)
+      if obj.getName() == "Advantage / Asset Token" then
+        local card = itemCard(tag:sub(#COMPUTER_SETUP_TAG + 2))
+        if card then obj.setName(ADVANTAGE_TOKEN_NAMES[card:upper()] or card) end
+      end
+    end
+  end
+end
+
+function computerSetupReset()
+  game.setup = computerNewSetup()
+end
+
+-- The engine's view of the mission (as the setup mounts' was).
+local function prepareEngine()
+  local f = game.mission.final
+  _G.selectedScenario = f.scenario
+  overlay = {
+    name = f.objective,
+    scenario = f.scenario,
+    mirror = f.blueSeat == "Red",
+    isRecon = Deck:_scenarioKey(f.scenario) == "skirmish",
+    deploy = game.setup.zones,
+    poi = game.setup.poiSpots,
+  }
+end
+
+-- An Advantage: its card, face up, with its tokens on it (named after the
+-- card), for the player to take by their side. No bag.
+local function placeAdvantage(item, name, onDone)
+  local spot = advantageSpot(item)
+  local scenario = game.mission.final.scenario
+  local face = Deck:getBattleCardImage("advantage", name, scenario)
+  if not face then return onDone(false, "No image for the card " .. name .. ".") end
+  local card = Deck:_spawnCard(face, Deck._backs.vertical.condition)
+  card.setName(name)
+  card.addTag(tagOf(item))
+  card.setPosition(spot)
+  card.setRotation({0, 270, 0}) -- read from the table
+  local objects = objectsOf(item)
+  if #objects == 0 then return onDone(true) end
+  -- the tokens come in a bag (as every mission object does), then go on the
+  -- card, one beside the other; the empty bag goes
+  local bagSpot = {spot[1] - 3, spot[2] + 3, spot[3]}
+  Shelf:spawnAdditionalObjects({
+    name = name .. "'s Objects",
+    position = bagSpot,
+    objects = objects,
+    scripts = computerTokenScripts(),
+    callback = function(bag)
+      bag.addTag(tagOf(item))
+      Wait.frames(function()
+        local n = #objects
+        for i = 1, n do
+          local dz = (i - (n + 1) / 2) * 1.3
+          bag.takeObject({position = {spot[1], spot[2] + 0.6, spot[3] + dz}, smooth = false})
+        end
+        Wait.frames(function() destroyObject(bag) end, 5)
+        onDone(true)
+      end, 10)
+    end,
+  })
+end
+
+-- Places one item; onDone(ok, why) when it is done (POIs may take a moment).
+local function placeItem(item, onDone)
+  local name = itemCard(item)
+  if not name then return onDone(true) end
+  if present(item) ~= false then return onDone(true) end
+  prepareEngine()
+  if item == "zones" then
+    game.setup.zones = true
+    overlay.deploy = true
+    showDeploymentZones()
+    return onDone(true)
+  end
+  if ADVANTAGE_ITEMS[item] then
+    return placeAdvantage(item, name, onDone)
+  end
+  local key = SPAWN_KEY[item]
+  spawnObjs(key, name, function(bag)
+    bag.addTag(tagOf(item))
+    if item == "objective" then
+      game.setup.poiSpots = true
+      overlay.poi = true
+      showPoiOverlay(true)
+      ComputerPlaceMissionPois(bag, name, function(ok, why)
+        onDone(ok, why)
+      end)
+    else
+      onDone(true)
+    end
+  end)
+end
+
+-- Runs the items in rules order, one after the other.
+local placing = 0
+local function placeItems(items)
+  placing = placing + 1
+  local run = placing
+  local failures = {}
+  local i = 0
+  local function nextItem()
+    if run ~= placing then return end
+    i = i + 1
+    local item = items[i]
+    if not item then
+      game.setup.errors = failures
+      if flow.setup == "placing" then
+        flow = ComputerFlow.report(flow, #failures > 0 and "placeFailed" or "placed")
+      end
+      computerRefreshSetup()
+      return
+    end
+    placeItem(item, function(ok, why)
+      if not ok then
+        failures[#failures + 1] = {item = item, text = why}
+        game.setup.items[item] = "failed"
+      end
+      Wait.time(nextItem, 0.3)
+    end)
+  end
+  nextItem()
+  -- a placement that never ends (POIs that never load) ends here
+  Wait.time(function()
+    if run == placing and flow.setup == "placing" then
+      placing = placing + 1
+      flow = ComputerFlow.report(flow, "placeTimeout")
+      computerRefreshSetup()
+      computerDraw()
+    end
+  end, 30)
+end
+
+-- Reads what is on the table for each item.
+function computerRefreshSetup()
+  if not game.mission.final then return end
+  for _, item in ipairs(COMPUTER_SETUP_ITEMS) do
+    local p = present(item)
+    if p == "none" then
+      game.setup.items[item] = "none"
+    elseif p then
+      game.setup.items[item] = "done"
+    elseif game.setup.items[item] ~= "failed" then
+      game.setup.items[item] = "todo"
+    end
+  end
+  computerDraw()
+end
+
+actions["placeAll"] = function()
+  press("placeAll")
+  game.setup.errors = {}
+  placeItems(COMPUTER_SETUP_ITEMS)
+end
+
+actions["placeItem"] = function(item)
+  press("placeItem")
+  game.setup.errors = {}
+  if game.setup.items[item] == "failed" then game.setup.items[item] = "todo" end
+  placeItems({item})
+end
+
+actions["do"] = (function(previous)
+  return function(arg)
+    if arg == "clearSetup" then
+      for _, item in ipairs(COMPUTER_SETUP_ITEMS) do
+        for _, obj in ipairs(getObjectsWithTag(tagOf(item))) do destroyObject(obj) end
+      end
+      for _, poi in ipairs(getObjectsWithTag(COMPUTER_MISSION_POI_TAG)) do destroyObject(poi) end
+      clearDeploymentBoundary()
+      if game.mission.final then
+        prepareEngine()
+        showPoiOverlay(false)
+      end
+      computerSetupReset()
+      Wait.time(computerRefreshSetup, 0.5)
+    end
+    return previous(arg)
+  end
+end)(actions["do"])
+
+-- The two switches, on SETUP and GAME: the deployment zones and the
+-- mission's POI spots.
+actions["zones"] = function()
+  if not game.mission.final then return end
+  game.setup.zones = not game.setup.zones
+  prepareEngine()
+  showDeploymentZones()
+  Wait.time(computerRefreshSetup, 0.5)
+end
+
+actions["poiSpots"] = function()
+  if not game.mission.final then return end
+  game.setup.poiSpots = not game.setup.poiSpots
+  prepareEngine()
+  showPoiOverlay(game.setup.poiSpots)
+end
+
+local ITEM_LABELS = {
+  zones = "Deployment zones",
+  objective = "Objective",
+  secondary = "Secondary",
+  advBluePlayer = "Blue Advantage",
+  advRedPlayer = "Red Advantage",
+}
+
+local function describe(item)
+  local name = itemCard(item)
+  if item == "zones" then
+    return ITEM_LABELS.zones, name or "-"
+  end
+  local objects = objectsOf(item)
+  local sub
+  if #objects == 0 then
+    if item == "secondary" and name and COMPUTER_CHARTS[name:upper()] then
+      sub = "scored on the GAME screen, nothing to place"
+    else
+      sub = "nothing to place"
+    end
+  else
+    local counts, order = {}, {}
+    for _, o in ipairs(objects) do
+      if not counts[o] then order[#order + 1] = o end
+      counts[o] = (counts[o] or 0) + 1
+    end
+    local parts = {}
+    for _, o in ipairs(order) do
+      parts[#parts + 1] = counts[o] .. " " .. o:gsub(" Token$", "")
+    end
+    sub = table.concat(parts, ", ")
+    if item == "objective" then sub = sub .. ", POIs on the map's spots" end
+    if ADVANTAGE_ITEMS[item] then sub = "the card, with " .. sub .. " on it" end
+  end
+  if ADVANTAGE_ITEMS[item] and #objects == 0 then sub = "the card" end
+  return ITEM_LABELS[item] .. ": " .. (name or "-"), sub
+end
+
+-- The model of the SETUP screen.
+function computerSetupModel(img)
+  local f = game.mission.final
+  local items = {}
+  if f then
+    for _, item in ipairs(COMPUTER_SETUP_ITEMS) do
+      local label, sub = describe(item)
+      local state = game.setup.items[item] or "todo"
+      local err = nil
+      for _, e in ipairs(game.setup.errors or {}) do
+        if e.item == item then err = e.text end
+      end
+      items[#items + 1] = {id = item, label = label, sub = err or sub, state = state, error = err ~= nil}
+    end
+  end
+  return {
+    items = items,
+    zones = game.setup.zones,
+    poiSpots = game.setup.poiSpots,
+    cards = computerGameCards(img),
+  }
+end

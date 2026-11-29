@@ -1,0 +1,220 @@
+-- GAME on the computer screen: the score (VPs 0-24, round 1-5), the
+-- Secondary's chart, each player's VP marker, Undo, and the cards of the
+-- mission. The VPs and the round live in the flow state; marks, markers and
+-- the Undo list in game.score. Every change is said in the chat. Part of the
+-- screen's script.
+
+-- The charts of boxes printed on two Secondaries, in the card art's pixels
+-- (726 x 1039), measured on the card images (29/11/2026).
+COMPUTER_CHARTS = {
+  ["SWEEP AND CLEAR"] = {
+    cols = {Blue = {323, 503}, Red = {505, 680}},
+    rows = {{516, 583, 1}, {583, 700, 1}, {700, 823, 1}, {823, 955, 2}},
+  },
+  ["BRING THEM TO HEEL"] = {
+    cols = {Blue = {322, 503}, Red = {505, 680}},
+    rows = {{625, 735, 2}, {737, 990, 2}},
+  },
+}
+
+COMPUTER_MARKERS = {"generic", "empire", "rebel", "republic", "separatist", "mercenary"}
+COMPUTER_MARKER_LABELS = {generic = "Generic", empire = "Empire", rebel = "Rebel", republic = "Republic",
+  separatist = "Separatist", mercenary = "Mercenary"}
+
+COMPUTER_UNDO_DEPTH = 10
+
+function computerNewScore()
+  return {marks = {Blue = {}, Red = {}}, markers = {Blue = "generic", Red = "generic"}, undo = {}}
+end
+
+function computerScoreReset()
+  local markers = game.score and game.score.markers
+  game.score = computerNewScore()
+  if markers then game.score.markers = markers end
+end
+
+local SEAT_TEXT_COLOR = {Blue = {0.45, 0.7, 1}, Red = {1, 0.45, 0.45}}
+
+-- The player of a role (the blue player sits at the blue seat or the red).
+local function roleName(seat)
+  local blue = flow.blueSeat
+  if not blue then return seat end
+  return seat == blue and "Blue player" or "Red player"
+end
+
+local function pushUndo(entry)
+  local u = game.score.undo
+  u[#u + 1] = entry
+  while #u > COMPUTER_UNDO_DEPTH do table.remove(u, 1) end
+end
+
+-- VPs of a player by n (clamped), with the chat line.
+local function addVp(seat, n, why, undoing)
+  local before = flow.vp[seat]
+  for _ = 1, math.abs(n) do
+    flow = ComputerFlow.press(flow, "vp:" .. seat .. ":" .. (n > 0 and "+" or "-"))
+  end
+  local delta = flow.vp[seat] - before
+  if delta == 0 then return 0 end
+  if not undoing then
+    pushUndo({kind = "vp", seat = seat, delta = delta, why = why})
+  end
+  printToAll(string.format("%s (%s seat): %s%d VP%s -> %d VP", roleName(seat), seat, delta > 0 and "+" or "", delta,
+    why and (" (" .. why .. ")") or "", flow.vp[seat]), SEAT_TEXT_COLOR[seat])
+  return delta
+end
+
+local function addRound(n, undoing)
+  local before = flow.round
+  for _ = 1, math.abs(n) do
+    flow = ComputerFlow.press(flow, n > 0 and "round:+" or "round:-")
+  end
+  local delta = flow.round - before
+  if delta == 0 then return end
+  if not undoing then pushUndo({kind = "round", delta = delta}) end
+  printToAll("Round " .. flow.round .. " of " .. COMPUTER_ROUNDS, {0.9, 0.85, 0.5})
+end
+
+-- vp:<seat>, mouse -1 = left (+1), -2 = right (-1)
+actions["vp"] = function(seat, player, mouse)
+  if seat ~= "Blue" and seat ~= "Red" then return end
+  addVp(seat, mouse == "-2" and -1 or 1)
+end
+
+-- round:<n>: the round clicked on the board
+-- vpSet:<seat>:<n>: the box clicked on the VP track
+actions["vpSet"] = function(arg)
+  local seat, n = arg:match("^(%a+):(%d+)$")
+  n = tonumber(n)
+  if (seat ~= "Blue" and seat ~= "Red") or not n then return end
+  addVp(seat, n - (flow.vp[seat] or 0))
+end
+
+actions["round"] = function(arg, player, mouse)
+  local n = tonumber(arg)
+  if n then
+    addRound(n - flow.round)
+  else
+    addRound(mouse == "-2" and -1 or 1)
+  end
+end
+
+-- A box of the Secondary's chart: marks it and scores it, or takes it back.
+actions["mark"] = function(arg, player)
+  local seat, row = arg:match("^(%a+):(%d+)$")
+  row = tonumber(row)
+  local f = game.mission.final
+  local chart = f and f.secondary and COMPUTER_CHARTS[f.secondary:upper()]
+  if not chart or not chart.rows[row] then return end
+  local vp = chart.rows[row][3]
+  local marks = game.score.marks[seat]
+  local key = tostring(row)
+  if marks[key] then
+    marks[key] = nil
+    local d = addVp(seat, -vp, f.secondary, true)
+    pushUndo({kind = "mark", seat = seat, row = key, on = false, delta = d})
+  else
+    marks[key] = true
+    local d = addVp(seat, vp, f.secondary, true)
+    pushUndo({kind = "mark", seat = seat, row = key, on = true, delta = d})
+  end
+end
+
+actions["undo"] = function()
+  local u = game.score.undo
+  local e = table.remove(u)
+  if not e then return end
+  if e.kind == "vp" then
+    addVp(e.seat, -e.delta, "undo", true)
+  elseif e.kind == "round" then
+    addRound(-e.delta, true)
+  elseif e.kind == "mark" then
+    game.score.marks[e.seat][e.row] = (not e.on) or nil
+    addVp(e.seat, -(e.delta or 0), "undo", true)
+  end
+end
+
+-- The next marker for a player: generic, then each faction.
+actions["marker"] = function(seat)
+  local current = game.score.markers[seat] or "generic"
+  local i = 1
+  for k, v in ipairs(COMPUTER_MARKERS) do if v == current then i = k end end
+  game.score.markers[seat] = COMPUTER_MARKERS[i % #COMPUTER_MARKERS + 1]
+end
+
+-- The end of a round (moved from the two plates by the computer): tokens back
+-- to their bags and order tokens to their trays; one suppression off every
+-- unit (includes/TableTools, includes/TokenCounters).
+actions["returnTokens"] = function()
+  Brain().call("tableToolReturnTokens")
+  printToAll("Tokens returned to their bags, order tokens to their trays.", {0.8, 0.9, 1})
+end
+
+actions["removeSuppression"] = function()
+  Brain().call("tableToolRemoveSuppression")
+  printToAll("One suppression token removed from every unit.", {0.8, 0.9, 1})
+end
+
+actions["startGame"] = function()
+  press("startGame")
+  printToAll("The game starts. Round 1.", {0.9, 0.85, 0.5})
+end
+
+-- Undo's label: the last change, named.
+local function undoLabel()
+  local e = game.score.undo[#game.score.undo]
+  if not e then return nil end
+  if e.kind == "round" then
+    return "Round " .. (e.delta > 0 and "+" or "") .. e.delta
+  end
+  local d = e.delta or 0
+  local who = flow.blueSeat and (e.seat == flow.blueSeat and "Blue" or "Red") or e.seat
+  return who .. " " .. (d >= 0 and "+" or "") .. d .. (e.why and (" (" .. e.why .. ")") or "")
+end
+
+-- The five cards of the built mission (SETUP and GAME): {key, label, image,
+-- landscape, name}.
+function computerGameCards(img)
+  local f = game.mission.final
+  if not f then return {} end
+  local s = f.scenario
+  local blue = f.blueSeat
+  local function card(kind, name)
+    return name and img(Deck:getBattleCardImage(kind, name, s)) or nil
+  end
+  local mapUrl, mapNative = Deck:getObjectiveMapImage(f.objective, s)
+  -- The Advantages as the players sit: the blue seat's on the left, the red
+  -- seat's on the right, each named and coloured by its player's role (the
+  -- blue player may sit at the red seat).
+  local function advantage(seatSide)
+    local role = seatSide == blue and "Blue" or "Red"
+    return {key = seatSide == "Blue" and "advBlue" or "advRed", label = role:upper() .. " ADVANTAGE",
+      short = role:upper() .. " ADV.", seat = role, name = f.advantage[seatSide],
+      image = card("advantage", f.advantage[seatSide])}
+  end
+  return {
+    advantage("Blue"),
+    {key = "objective", label = "OBJECTIVE", name = f.objective, image = card("objective", f.objective)},
+    {key = "map", label = "OBJECTIVE MAP", name = f.objective, image = img(mapUrl), landscape = true, native = mapNative},
+    {key = "secondary", label = "SECONDARY", name = f.secondary, image = card("secondary", f.secondary)},
+    advantage("Red"),
+  }
+end
+
+-- The model of the GAME screen.
+function computerGameModel(img)
+  local f = game.mission.final
+  local chart = f and f.secondary and COMPUTER_CHARTS[f.secondary:upper()]
+  return {
+    cards = computerGameCards(img),
+    chart = chart,
+    marks = game.score.marks,
+    markers = game.score.markers,
+    markerLabels = COMPUTER_MARKER_LABELS,
+    undo = undoLabel(),
+    zones = game.setup.zones,
+    poiSpots = game.setup.poiSpots,
+    hasMission = f ~= nil,
+    blueSeat = flow.blueSeat,
+  }
+end

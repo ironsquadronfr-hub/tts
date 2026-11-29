@@ -1,0 +1,428 @@
+-- The flow of the computer screen: which tab and step the table is at, which
+-- keys are live, and who may press them.
+--
+-- Pure logic, no TTS calls, so tool/test/ComputerFlow.test.lua can walk every
+-- reachable state and prove that no player is ever stuck: no state without a
+-- key someone present can press (hard lock), and no state from which the game
+-- can no longer be reached or restarted (soft lock).
+--
+-- The flow only tracks what decides navigation. The screens draw the rest
+-- (cards, VP, chart marks) from the game state kept beside it.
+--
+-- A state is plain data (strings, numbers, booleans, tables), so it is saved
+-- with the table as it is and restored on load.
+--
+-- Two kinds of moves:
+--   * keys: pressed by a player (ComputerFlow.keys lists the live ones);
+--   * events: things the mod reports (a download finishing or failing, decks
+--     read, cards placed). Every wait has its own timeout event, so a wait
+--     always ends.
+
+ComputerFlow = {}
+
+COMPUTER_TABS = {"map", "mission", "setup", "game", "tools"}
+
+-- Mission steps, per kind of mission.
+--   standard: decks -> blue -> reveal -> modify (MISSION_TURNS turns) -> side
+--   recon:    decks -> blue -> side (cards drawn at random, hidden)
+--   manual:   cards -> blue -> side (cards dropped on the screen or picked)
+COMPUTER_MANUAL_SLOTS = 4
+COMPUTER_MODIFY_TURNS = 4
+COMPUTER_MAX_VP = 24
+COMPUTER_ROUNDS = 5
+
+local SEATS = {"Blue", "Red"}
+
+function ComputerFlow.new()
+  return {
+    tab = "map",
+    confirm = nil,       -- a key waiting for "confirm" or "cancel"
+    map = "none",        -- none | loading | loaded | failed | own (terrain set up by hand)
+    mission = "none",    -- none | reading | decksError | cards | blue | reveal | modify | side | done
+    kind = nil,          -- standard | recon | manual
+    slots = 0,           -- manual: cards set so far
+    turn = 0,            -- modify: turns played
+    blueSeat = nil,      -- Blue | Red: the seat of the blue player
+    setup = "none",      -- none | placing | partial | done
+    game = "none",       -- none | started
+    round = 1,
+    vp = {Blue = 0, Red = 0},
+  }
+end
+
+local function copy(t)
+  if type(t) ~= "table" then
+    return t
+  end
+  local c = {}
+  for k, v in pairs(t) do
+    c[k] = copy(v)
+  end
+  return c
+end
+ComputerFlow.copy = copy
+
+local function otherSeat(seat)
+  return seat == "Blue" and "Red" or "Blue"
+end
+
+-- The tab of the step the table is at: where BACK and a fresh load lead.
+function ComputerFlow.currentTab(s)
+  if s.game == "started" then
+    return "game"
+  end
+  if s.mission == "done" then
+    return "setup"
+  end
+  if s.map == "loaded" or s.map == "own" then
+    return "mission"
+  end
+  return "map"
+end
+
+-- The seat whose turn it is during the modify step: the blue player at the
+-- reveal goes first, then they alternate. The order stays fixed when the blue
+-- role changes hands (Become Blue), as in the rules (includes/Mission).
+function ComputerFlow.actingSeat(s)
+  if s.mission ~= "modify" or not s.blueSeat then
+    return nil
+  end
+  local first = s.first or s.blueSeat
+  if s.turn % 2 == 0 then
+    return first
+  end
+  return otherSeat(first)
+end
+
+-- Who may press a key that belongs to one seat (nil = any seated player).
+-- ctx = {seated = {Blue = true/false, Red = true/false}, host = "Grey"|...}
+-- A seat's key is the seat's when someone sits there; otherwise any seated
+-- player may press it, and with nobody seated, the host may. So an empty
+-- seat never blocks the table.
+function ComputerFlow.mayPress(ctx, color, seat)
+  local seated = ctx.seated or {}
+  local anyoneSeated = seated.Blue or seated.Red
+  if seat and seated[seat] then
+    return color == seat
+  end
+  if anyoneSeated then
+    return color == "Blue" and seated.Blue or color == "Red" and seated.Red or false
+  end
+  return color == ctx.host
+end
+
+-- Every live key: {id, seat (nil = any seated player), view (true = anyone,
+-- spectators too: tabs and back only change what the screen shows)}.
+function ComputerFlow.keys(s)
+  local keys = {}
+  local function add(id, seat, view)
+    keys[#keys + 1] = {id = id, seat = seat, view = view}
+  end
+
+  if s.confirm then
+    add("confirm")
+    add("cancel")
+    return keys
+  end
+
+  for _, tab in ipairs(COMPUTER_TABS) do
+    if tab ~= s.tab then
+      add("tab:" .. tab, nil, true)
+    end
+  end
+  if s.tab ~= ComputerFlow.currentTab(s) then
+    add("back", nil, true)
+  end
+
+  if s.tab == "map" then
+    if s.map ~= "loading" then
+      add("loadMap")
+      add("loadCartridge")
+      -- terrain may be on the table whatever the state (set up by hand, left
+      -- by an earlier game): it can always be flipped or cleared
+      add("flipMap")
+      add("clearMap")
+      -- No map loads (offline, a dead link, a broken cartridge): the players
+      -- set the terrain up themselves and go on.
+      if s.map ~= "loaded" and s.map ~= "own" then
+        add("ownTerrain")
+      end
+    end
+    if s.map == "own" then
+      add("next")
+    end
+    if s.map == "loaded" then
+      add("saveMap")
+      add("next")
+    end
+
+  elseif s.tab == "mission" then
+    local m = s.mission
+    if m == "none" and (s.map == "loaded" or s.map == "own") then
+      add("readDecks")
+      add("buildByHand")
+    elseif m == "decksError" then
+      add("readDecks")
+      add("buildByHand")
+    elseif m == "cards" then
+      add("pickCard")
+    elseif m == "blue" then
+      add("blueIs:Blue")
+      add("blueIs:Red")
+    elseif m == "reveal" then
+      add("revealObjective", s.blueSeat)
+      add("revealSecondary", s.blueSeat)
+    elseif m == "modify" then
+      local seat = ComputerFlow.actingSeat(s)
+      add("replace", seat)
+      add("pass", seat)
+      if seat ~= s.blueSeat then
+        add("becomeBlue", seat)
+      end
+    elseif m == "side" then
+      add("keepSide", s.blueSeat)
+      add("flipSide", s.blueSeat)
+    elseif m == "done" then
+      add("next")
+    end
+    if m ~= "none" and m ~= "reading" then
+      add("restartMission")
+    end
+
+  elseif s.tab == "setup" then
+    if s.mission == "done" then
+      if s.setup ~= "placing" then
+        add("placeAll")
+        add("placeItem")
+      end
+      -- what is on the table may come from a switch or by hand: it can
+      -- always be cleared
+      if s.setup ~= "placing" then
+        add("clearSetup")
+      end
+      -- The game can start even if placing failed: players can still place
+      -- by hand, so a failed placement never blocks the table.
+      if s.setup ~= "placing" then
+        add("startGame")
+      end
+    end
+
+  elseif s.tab == "game" then
+    if s.game == "started" then
+      add("vp:Blue:+")
+      add("vp:Blue:-")
+      add("vp:Red:+")
+      add("vp:Red:-")
+      add("round:+")
+      add("round:-")
+      add("undo")
+      add("newGame")
+    end
+
+  elseif s.tab == "tools" then
+    add("cardDecks")
+    add("cardArt")
+    add("debugObjects")
+  end
+  return keys
+end
+
+-- Keys that ask "are you sure?" first: they throw work away.
+local CONFIRMED = {clearMap = true, restartMission = true, clearSetup = true, newGame = true, debugObjects = true}
+
+-- Events the mod may report in a state. Several waits can run at once (a map
+-- reloaded while the decks are read): each gets its own events, and its own
+-- timeout, so every one of them ends.
+function ComputerFlow.events(s)
+  local events = {}
+  local function add(list)
+    for _, e in ipairs(list) do
+      events[#events + 1] = e
+    end
+  end
+  if s.map == "loading" then
+    add({"mapLoaded", "mapFailed", "mapTimeout"})
+  end
+  if s.mission == "reading" then
+    add({"decks:standard", "decks:recon", "decks:error", "decksTimeout"})
+  end
+  if s.mission == "cards" then
+    add({"cardDropped", "cardRejected"})
+  end
+  if s.setup == "placing" then
+    add({"placed", "placeFailed", "placeTimeout"})
+  end
+  return events
+end
+
+-- Events that are a failure: the worst case a wait can end on. The tests walk
+-- the flow with only these, to prove the game is reachable even when every
+-- download, read and placement fails.
+COMPUTER_FAILURES = {mapFailed = true, mapTimeout = true, ["decks:error"] = true, decksTimeout = true,
+  placeFailed = true, placeTimeout = true, cardRejected = true}
+
+-- The waits running in a state, and the events that end each.
+COMPUTER_WAITS = {
+  map = {busy = function(s) return s.map == "loading" end, timeout = "mapTimeout"},
+  decks = {busy = function(s) return s.mission == "reading" end, timeout = "decksTimeout"},
+  setup = {busy = function(s) return s.setup == "placing" end, timeout = "placeTimeout"},
+}
+
+local function clampVp(n)
+  if n < 0 then
+    return 0
+  end
+  if n > COMPUTER_MAX_VP then
+    return COMPUTER_MAX_VP
+  end
+  return n
+end
+
+local function resetMission(s)
+  s.mission, s.kind, s.slots, s.turn, s.blueSeat, s.first = "none", nil, 0, 0, nil, nil
+  s.setup, s.game, s.round, s.vp = "none", "none", 1, {Blue = 0, Red = 0}
+end
+
+local function cardSet(s)
+  s.slots = s.slots + 1
+  if s.slots >= COMPUTER_MANUAL_SLOTS then
+    s.mission = "blue"
+  end
+end
+
+-- The state after a key (or after "confirm" of a confirmed key). Returns a
+-- new table; s is left as it is.
+function ComputerFlow.press(s, id)
+  s = copy(s)
+  if s.confirm then
+    local pending = s.confirm
+    s.confirm = nil
+    if id == "confirm" then
+      return ComputerFlow.press(s, "do:" .. pending)
+    end
+    return s
+  end
+  local doing = id:match("^do:(.+)$")
+  if not doing and CONFIRMED[id] then
+    s.confirm = id
+    return s
+  end
+  id = doing or id
+
+  local tab = id:match("^tab:(.+)$")
+  if tab then
+    s.tab = tab
+  elseif id == "back" then
+    s.tab = ComputerFlow.currentTab(s)
+  elseif id == "next" then
+    s.tab = ComputerFlow.currentTab(s)
+  elseif id == "loadMap" or id == "loadCartridge" then
+    s.map = "loading"
+  elseif id == "clearMap" then
+    s.map = "none"
+  elseif id == "ownTerrain" then
+    s.map = "own"
+    s.tab = "mission"
+  elseif id == "readDecks" then
+    s.mission = "reading"
+  elseif id == "buildByHand" then
+    s.mission, s.kind, s.slots = "cards", "manual", 0
+  elseif id == "pickCard" then
+    cardSet(s)
+  elseif id == "blueIs:Blue" or id == "blueIs:Red" then
+    s.blueSeat = id:sub(8)
+    if s.kind == "standard" then
+      s.mission = "reveal"
+    else
+      s.mission = "side"
+    end
+  elseif id == "revealObjective" or id == "revealSecondary" then
+    s.mission, s.turn, s.first = "modify", 0, s.blueSeat
+  elseif id == "replace" or id == "pass" or id == "becomeBlue" then
+    if id == "becomeBlue" then
+      s.blueSeat = otherSeat(s.blueSeat)
+    end
+    s.turn = s.turn + 1
+    if s.turn >= COMPUTER_MODIFY_TURNS then
+      s.mission = "side"
+    end
+  elseif id == "keepSide" or id == "flipSide" then
+    s.mission = "done"
+    s.tab = "setup"
+  elseif id == "restartMission" then
+    resetMission(s)
+  elseif id == "placeAll" or id == "placeItem" then
+    s.setup = "placing"
+  elseif id == "clearSetup" then
+    s.setup = "none"
+  elseif id == "startGame" then
+    s.game, s.tab = "started", "game"
+  elseif id == "newGame" then
+    resetMission(s)
+    s.tab = ComputerFlow.currentTab(s)
+  else
+    local seat, sign = id:match("^vp:(%a+):([%+%-])$")
+    if seat then
+      s.vp[seat] = clampVp(s.vp[seat] + (sign == "+" and 1 or -1))
+    elseif id == "round:+" then
+      s.round = math.min(COMPUTER_ROUNDS, s.round + 1)
+    elseif id == "round:-" then
+      s.round = math.max(1, s.round - 1)
+    end
+    -- flipMap, saveMap, undo, cardDecks, cardArt, debugObjects act on the
+    -- table, not on the flow.
+  end
+  return s
+end
+
+-- The state after an event the mod reports.
+function ComputerFlow.report(s, event)
+  s = copy(s)
+  if event == "mapLoaded" then
+    s.map = "loaded"
+  elseif event == "mapFailed" or event == "mapTimeout" then
+    s.map = "failed"
+  elseif event == "decks:standard" or event == "decks:recon" then
+    s.kind = event:sub(7)
+    s.mission = "blue"
+  elseif event == "decks:error" or event == "decksTimeout" then
+    s.mission = "decksError"
+  elseif event == "cardDropped" then
+    cardSet(s)
+  elseif event == "placed" then
+    s.setup = "done"
+  elseif event == "placeFailed" or event == "placeTimeout" then
+    s.setup = "partial"
+  end
+  -- cardRejected: the card goes back, the screen says why; nothing moves.
+  return s
+end
+
+-- A saved state, back from the table's save: fills what an older save lacks
+-- and drops a pending confirmation (the dialog is not drawn after a load).
+function ComputerFlow.restore(saved)
+  local s = ComputerFlow.new()
+  if type(saved) ~= "table" then
+    return s
+  end
+  for k, v in pairs(saved) do
+    if s[k] ~= nil or k == "kind" or k == "blueSeat" or k == "first" then
+      s[k] = copy(v)
+    end
+  end
+  s.confirm = nil
+  -- A wait cut short by the load would never get its event: ask again.
+  if s.map == "loading" then
+    s.map = "failed"
+  end
+  if s.mission == "reading" then
+    s.mission = "decksError"
+  end
+  if s.setup == "placing" then
+    s.setup = "partial"
+  end
+  for _, seat in ipairs(SEATS) do
+    s.vp[seat] = clampVp(tonumber(s.vp[seat]) or 0)
+  end
+  return s
+end

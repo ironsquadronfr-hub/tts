@@ -1,0 +1,246 @@
+-- The five screens of the computer, drawn from a model (the flow state and
+-- the game state beside it), in the screen's 1920 x 1080 pixels, top left.
+--
+-- model = {
+--   flow = ComputerFlow state,
+--   live = {[keyId] = true} -- the keys ComputerFlow.keys lists now,
+--   map = {...}, mission = {...}, setup = {...}, game = {...}, tools = {...},
+-- }
+-- Pure: no TTS call.
+
+require('!/ComputerFlow')
+require('!/computer/Xml')
+
+ComputerViews = {}
+
+local C = COMPUTER_COLORS
+local W, H = COMPUTER_SCREEN_W, COMPUTER_SCREEN_H
+
+COMPUTER_TAB_LABELS = {
+  {key = "map", label = "MAP"},
+  {key = "mission", label = "MISSION"},
+  {key = "setup", label = "SETUP"},
+  {key = "game", label = "GAME"},
+  {key = "tools", label = "TOOLS"},
+}
+
+-- The help line at the bottom of each screen.
+local HELP = {
+  map = "Choose the battlefield first.  Map making: masks, POI guide and snap help to build and save your own map.",
+  mission = "Each player builds the mission in turn, as in the rules.  The cards replaced stay underneath (click to see them).",
+  setup = "Place everything only puts back what is missing: press it again to repair the table, nothing is doubled.",
+  game = "VPs: click a box of the track, or the badge (left +1, right -1).  Round: click its box.  Marker: generic or faction.  Secondary's chart: click a box to mark and score.",
+  tools = "Everything that is not the game itself.  Table options are saved with the table.",
+}
+
+local function live(model, id)
+  return model.live and model.live[id] or false
+end
+ComputerViews.live = live
+
+-- The common frame: background, circuit decor, frame, tabs, help line.
+local function frame(b, model)
+  local tab = model.flow.tab
+  b:image(W - 1180, H - 960, 1180, 960, "deco_circuit", C.line)
+  b:frame(18, 18, W - 36, H - 36, {line = C.line, c = 34})
+  local tw = (W - 80) / #COMPUTER_TAB_LABELS
+  for i, t in ipairs(COMPUTER_TAB_LABELS) do
+    local x0 = 40 + (i - 1) * tw
+    local x, y, w, h = x0 + 6, 38, tw - 12, 66
+    local on = t.key == tab
+    b:frame(x, y, w, h, {line = on and C.amber or C.line, width = on and 3 or 2, fill = on and C.amberBg or nil})
+    local col = on and C.amber or C.grey
+    b:image(x + 18, y + 9, 48, 48, "tab_" .. t.key, col)
+    b:text(x + 82, y, w - 90, h, i .. "  " .. t.label, 32, col, "MiddleLeft")
+    if i < #COMPUTER_TAB_LABELS then
+      b:arrow(x + w + 4, 71, 9, 10, C.line)
+    end
+    if live(model, "tab:" .. t.key) then
+      b:hit(x, y, w, h, "tab:" .. t.key)
+    end
+  end
+  b.help = HELP[tab] or ""
+  b:text(44, H - 66, W - 88, 40, b.help, 24, "#828282", "MiddleLeft", {id = "computerHelp"})
+end
+
+-- The amber NEXT key of the current step, or BACK to it from another tab.
+local function nextOrBack(b, model, x, y, w, h, nextLabel)
+  if live(model, "back") then
+    local tab = ComputerFlow.currentTab(model.flow)
+    b:key(x, y, w, h, "BACK:  " .. tab:upper() .. "  \226\128\185", {primary = true, id = "back"})
+  elseif nextLabel then
+    local on = live(model, "next")
+    b:key(x, y, w, h, nextLabel, {primary = true, dim = not on, id = on and "next" or nil})
+  end
+end
+ComputerViews.nextOrBack = nextOrBack
+
+-- "Are you sure?": over everything, for the keys that throw work away.
+local CONFIRM_TEXT = {
+  clearMap = {"Clear the map?", "Every piece of terrain leaves the battlefield. The mission stays."},
+  restartMission = {"Restart the mission?", "The mission built so far is dropped; the map stays."},
+  clearSetup = {"Clear the setup?", "Zones, POIs and mission tokens leave the battlefield."},
+  newGame = {"Start a new game?", "Mission, setup, score and round go back to the start. The map stays."},
+  debugObjects = {"Debug objects?", "Every object is reloaded; rulers and movement templates are removed."},
+}
+
+local function confirmDialog(b, model)
+  local key = model.flow.confirm
+  if not key then return end
+  local t = CONFIRM_TEXT[key] or {"Are you sure?", ""}
+  b:rect(0, 0, W, H, "#000000B0")
+  b:hit(0, 0, W, H, "cancel")
+  local x, y, w, h = 560, 360, 800, 330
+  b:frame(x, y, w, h, {line = C.amber, width = 3, fill = C.bg, c = 20})
+  b:text(x + 40, y + 34, w - 80, 50, t[1], 38, C.amber, "MiddleLeft")
+  b:text(x + 40, y + 96, w - 80, 90, t[2], 26, C.white, "UpperLeft")
+  b:key(x + 40, y + h - 100, 340, 60, "Cancel", {id = "cancel"})
+  b:key(x + w - 380, y + h - 100, 340, 60, "Confirm", {primary = true, id = "confirm"})
+end
+
+-- 1 MAP ----------------------------------------------------------------------
+
+COMPUTER_MAP_SOURCES = {
+  {key = "competitive", label = "Competitive", w = 140},
+  {key = "recon", label = "Recon", w = 100},
+  {key = "custom", label = "Custom maps", w = 146},
+  {key = "cartridge", label = "Data cartridge", w = 166},
+}
+COMPUTER_MAP_ROWS = 5
+
+local MAP_SOURCE_NOTE = {
+  competitive = "FEATURED MAPS  -  go.swlegion.dev/maps",
+  recon = "RECON  -  support still limited",
+  custom = "CUSTOM MAPS  -  the mod's own",
+  cartridge = "THE CARTRIDGE IN THE SLOT",
+}
+
+local STAGES = {downloading = "DOWNLOADING", unpacking = "UNPACKING", loading = "LOADING"}
+
+local function mapPreview(b, m)
+  local PX0, PY0, PX1, PY1 = 660, 130, W - 44, 660
+  b:frame(PX0, PY0, PX1 - PX0, PY1 - PY0, {line = C.line, c = 20, fill = C.bg})
+  local p = m.preview
+  local title = (p and p.title) or m.loaded or m.loading or "NO MAP"
+  b:text(PX0 + 24, PY0 + 14, 760, 44, title:upper(), 30, C.amber, "MiddleLeft")
+  local bx0, by0, bx1, by1 = PX0 + 40, PY0 + 70, PX1 - 40, PY1 - 30
+  if m.progress then
+    -- a map loading: its stages, and a bar
+    local pr = m.progress
+    local stage = STAGES[pr.stage] or "LOADING"
+    if pr.stage == "loading" and pr.n then
+      stage = stage .. "  " .. (pr.i or 0) .. " / " .. pr.n
+    end
+    b:text(bx0, by0 + 120, bx1 - bx0, 60, stage, 44, C.amber, "MiddleCenter")
+    local bw = bx1 - bx0 - 200
+    b:frame(bx0 + 100, by0 + 220, bw, 28, {line = C.line, c = 8})
+    local pct = math.max(0, math.min(100, pr.pct or 0))
+    if pct > 0 then
+      b:rect(bx0 + 106, by0 + 226, (bw - 12) * pct / 100, 16, C.amber)
+    end
+    return
+  end
+  if m.error then
+    b:text(bx0, by0 + 100, bx1 - bx0, 160, m.error, 30, C.red, "MiddleCenter")
+    return
+  end
+  if not p then
+    b:text(bx0, by0 + 120, bx1 - bx0, 80, "Choose a map on the left.", 30, C.grey, "MiddleCenter")
+    return
+  end
+  b:text(PX1 - 24 - 560, PY0 + 18, 560, 36, p.size .. "  -  " .. p.count .. " terrain pieces", 24, C.grey, "MiddleRight")
+  -- the 6' x 3' grid (3' x 3' for Recon), one line every 6"
+  local wIn, hIn = p.widthIn or 72, 36
+  local sx, sy = (bx1 - bx0) / wIn, (by1 - by0) / hIn
+  for i = 1, wIn / 6 - 1 do
+    b:rect(bx0 + i * 6 * sx, by0, 1, by1 - by0, C.grid)
+  end
+  for j = 1, hIn / 6 - 1 do
+    b:rect(bx0, by0 + j * 6 * sy, bx1 - bx0, 1, C.grid)
+  end
+  b:frame(bx0, by0, bx1 - bx0, by1 - by0, {line = C.preview, c = 8})
+  for _, piece in ipairs(p.pieces or {}) do
+    local cx, cy = bx0 + (piece.x + wIn / 2) * sx, by0 + (hIn / 2 - piece.z) * sy
+    local r = math.max(10, piece.r or 16)
+    b:image(cx - r, cy - r, 2 * r, 2 * r, "ring_fill", C.pieceBg)
+    b:image(cx - r, cy - r, 2 * r, 2 * r, "ring_line", C.piece)
+  end
+end
+
+function ComputerViews.map(b, model)
+  local m = model.map or {}
+  local x = 44
+  for _, s in ipairs(COMPUTER_MAP_SOURCES) do
+    b:key(x, 130, s.w, 50, s.label, {on = m.source == s.key, size = 20, pad = 6, align = "MiddleCenter", id = "src:" .. s.key})
+    x = x + s.w + 8
+  end
+  -- the list, five at a time
+  local list = m.list or {}
+  local page = m.page or 1
+  local pages = math.max(1, math.ceil(#list / COMPUTER_MAP_ROWS))
+  b:text(44, 184, 576, 30, MAP_SOURCE_NOTE[m.source] or "", 20, C.grey, "MiddleLeft")
+  local y = 228
+  if m.listState == "loading" then
+    b:text(44, y, 576, 56, "Reading the list...", 26, C.grey, "MiddleLeft")
+  elseif m.listState == "error" then
+    b:text(44, y, 576, 120, m.listError or "Could not read the list. Check your connection, or try again later.", 24, C.red, "UpperLeft")
+    b:key(44, y + 130, 576, 56, "Try again", {id = "src:" .. tostring(m.source)})
+  elseif #list == 0 then
+    b:text(44, y, 576, 56, m.source == "cartridge" and "No cartridge in the slot." or "No map here.", 26, C.grey, "MiddleLeft")
+  else
+    local canLoad = live(model, "loadMap")
+    for i = (page - 1) * COMPUTER_MAP_ROWS + 1, math.min(#list, page * COMPUTER_MAP_ROWS) do
+      local entry = list[i]
+      local on = entry.name == m.loaded
+      local state = on and "LOADED" or (entry.name == m.loading and "LOADING" or nil)
+      b:key(44, y, 576, 56, entry.name, {state = state, on = on or state ~= nil, size = 26,
+        id = canLoad and ("pickMap:" .. i) or nil, tooltip = "Load " .. entry.name})
+      y = y + 66
+    end
+    if pages > 1 then
+      -- the pages, under the list
+      local py = 228 + COMPUTER_MAP_ROWS * 66
+      b:key(44, py, 150, 38, "\226\128\185  Prev", {size = 20, pad = 4, align = "MiddleCenter", id = page > 1 and "page:-" or nil, dim = page <= 1})
+      b:text(194, py, 276, 38, page .. " / " .. pages, 22, C.grey, "MiddleCenter")
+      b:key(470, py, 150, 38, "Next  \226\128\186", {size = 20, pad = 4, align = "MiddleCenter", id = page < pages and "page:+" or nil, dim = page >= pages})
+    end
+  end
+  mapPreview(b, m)
+  -- the map on the table
+  b:text(44, 628, 576, 32, "THE MAP ON THE TABLE", 22, C.amber, "MiddleLeft")
+  local flip, clear = live(model, "flipMap"), live(model, "clearMap")
+  b:key(44, 666, 576, 56, "Flip map", {dim = not flip, id = flip and "flipMap" or nil})
+  b:key(44, 730, 576, 56, "Clear map\226\128\166", {dim = not clear, id = clear and "clearMap" or nil})
+  b:text(44, 798, 250, 32, "DATA CARTRIDGE", 22, C.amber, "MiddleLeft")
+  b:text(294, 798, 326, 32, "\226\128\185 the slot left of the screen", 18, C.grey, "MiddleRight")
+  local loadC, save = live(model, "loadCartridge"), live(model, "saveMap")
+  b:key(44, 834, 282, 56, "Load map", {dim = not loadC, id = loadC and "loadCartridge" or nil})
+  b:key(338, 834, 282, 56, "Save map", {dim = not save, id = save and "saveMap" or nil})
+  local own = live(model, "ownTerrain")
+  b:key(44, 902, 576, 56, "Play on the table as it is  \226\128\186", {size = 24, dim = not own, id = own and "ownTerrain" or nil,
+    tooltip = "No map from the list: the terrain on the table is used as it is. Go on to MISSION."})
+  -- map making
+  local PX0, PX1 = 660, W - 44
+  b:text(PX0, 674, 600, 32, "MAP MAKING", 22, C.amber, "MiddleLeft")
+  b:key(PX0, 724, 380, 56, "Masks: mid", {state = m.masks and "ON" or "OFF", on = m.masks, id = "masks"})
+  b:key(PX0 + 396, 724, 380, 56, "POI guide", {state = m.poiGuide and "ON" or "OFF", on = m.poiGuide, id = "poiGuide"})
+  b:key(PX0 + 792, 724, PX1 - PX0 - 792, 56, "POI snap", {state = m.poiSnap and "ON" or "OFF", on = m.poiSnap, id = "poiSnap"})
+  nextOrBack(b, model, PX1 - 520, H - 140, 520, 64, "NEXT:  MISSION  \226\128\186")
+end
+
+-- The screen of the model's tab.
+function ComputerViews.render(model)
+  local b = ComputerXml.new()
+  ComputerXml.open(b)
+  frame(b, model)
+  local draw = ComputerViews[model.flow.tab]
+  if draw then
+    draw(b, model)
+  end
+  if ComputerViews.zoom then
+    ComputerViews.zoom(b, model)
+  end
+  confirmDialog(b, model)
+  ComputerXml.close(b)
+  return b:build(), b.tips, b.help
+end

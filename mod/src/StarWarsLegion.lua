@@ -143,12 +143,10 @@ function onload(saveData)
     -- Prepares the battlefield's terrain meshes for line of sight in the
     -- background (includes/LineOfSight.ttslua).
     losStartPrefetch()
-    conditionsZoneGUID = "c49089" -- conditions
     competitiveTerrainZoneGUID = "92b9be"
 
     zonesGUIDs = {}
     zonesGUIDs.battlefield = battlefieldZoneGUID
-    zonesGUIDs.conditions = conditionsZoneGUID
     zonesGUIDs.competitive = competitiveTerrainZoneGUID
     zonesGUIDs.red = "2c09a9"
     zonesGUIDs.blue = "818608"
@@ -380,10 +378,11 @@ function onload(saveData)
     dieRollerInfo.dieValues.defend.red = {"block", "block", "block", "blank", "blank", "dSurge"}
 
 
-    -- GAME CONTROLLER
+    -- THE COMPUTER (COMPUTER_SCREEN.cc5c01, 29/11/2026): its map engine reads
+    -- these; the old computer's keys, the setup mounts and the rules panel
+    -- are gone, absorbed by the screen.
 
     gameController = {}
-    gameController.objGUID = "623b03"
 
     gameController.learningGameCartridgeGUID = "272d58"
     gameController.dataCartridgeGUID = "38fcd0"
@@ -403,45 +402,9 @@ function onload(saveData)
     gameController.conditionsCardsGUID = "3494a8"
     gameController.battlefieldCardsGUID = "9ef154"
 
-    local z1 = -3.24
-    local z2 = -1.03
-    local z3 = 1.26
-    local z4 = 3.53
-    gameController.setUpCardsPos = {
-      objective = {
-        {0.18, -3.42, z1},
-        {0.18, -3.42, z2},
-        {0.18, -3.42, z3},
-        {0.18, -3.42, z4},
-      },
-      deployment = {
-        {1.23, -1.88, z1},
-        {1.23, -1.88, z2},
-        {1.23, -1.88, z3},
-        {1.23, -1.88, z4},
-      },
-      conditions = {
-        {2.27, -0.32, z1},
-        {2.27, -0.32, z2},
-        {2.27, -0.32, z3},
-        {2.27, -0.32, z4},
-      }
-    }
-
-
-    -- TV
+    -- the box of the computer, and its screen
     screenGUID = "33d1ed"
-
-    -- setup data
-    setUpData = {}
-    setUpData.deploymentMountGUID = "538f4d"
-    setUpData.objectiveMountGUID = "9480a7"
-    setUpData.conditionsMountGUID = "c6b3a9"
-    -- 2024 missions have an Advantage per player, each on the mount nearer
-    -- their seat: conditions is nearer the red seat, this one the blue seat.
-    setUpData.advantageBlueSeatMountGUID = "07a89d"
-
-    setUpControllerGUID = "1cb552"
+    computerScreenGUID = "cc5c01"
 
     -- HIGHLIGHT TINTS
     highlightTints = {}

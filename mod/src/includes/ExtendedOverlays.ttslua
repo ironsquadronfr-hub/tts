@@ -561,6 +561,9 @@ end
 -- UI: single overlay toggle button in the bottom-right
 -- legionFloatingMenu.
 function refreshOverlayToggleUI()
+    -- The toggle moved to the computer screen (TOOLS > Table options,
+    -- 29/11/2026): the floating menu keeps Welcome and Chess Clocks only.
+    if computerScreenGUID then return true end
     -- While the table is still assembling (or Steam is failing to serve its
     -- content), the vanilla XML is not up yet: getXmlTable returns nothing,
     -- and pushing an empty table back logs "<UI.setXmlTable>: table was
