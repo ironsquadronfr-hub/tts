@@ -12,26 +12,32 @@ function onLoadShared(_colorSide)
   createEmptyDieValues()
 end
 
--- The result counters, in button order (buttons 0-4).
+-- The result counters, in button order (buttons 0-4) and in the tray's
+-- order, left to right: Crits, attack Surges, Hits, Blocks, defense Surges.
+-- Each surge sits between the results it can turn into. dz nudges a counter
+-- so that it stands centred with its icon (the surge icons are narrowed to
+-- make room for the arrow keys).
 DIE_RESULTS = {
   {key = "crit",   tooltip = "Crits"},
+  {key = "oSurge", tooltip = "Surges (Attack)", dz = 0.024},
   {key = "hit",    tooltip = "Hits"},
-  {key = "oSurge", tooltip = "Surges (Attack)"},
   {key = "block",  tooltip = "Blocks"},
-  {key = "dSurge", tooltip = "Surges (Defense)"},
+  {key = "dSurge", tooltip = "Surges (Defense)", dz = 0.013},
 }
 DIE_RESULTS_Z = 1.62
 DIE_RESULTS_STEP = 0.88
 
--- Small buttons by the surge counters that turn surge dice to another face.
--- Left-click converts one die (a surge token, Critical X), right-click
--- converts them all (a unit's surge conversion).
-SURGE_CONVERSIONS = {
-  {click = "convertSurgeToHit",   label = "HIT",   surge = "oSurge", to = "hit",   counter = 3, offset = 0.2},
-  {click = "convertSurgeToCrit",  label = "CRIT",  surge = "oSurge", to = "crit",  counter = 3, offset = -0.2},
-  {click = "convertSurgeToBlock", label = "BLOCK", surge = "dSurge", to = "block", counter = 5, offset = 0},
+-- The arrow keys printed on the tray, on each side of a surge counter: the
+-- attack surge's left key turns a surge into a crit, its right one into a
+-- hit, the defense surge's key into a block. Left-click: one die (a surge
+-- token, Critical X); right-click: every surge (a unit's surge conversion).
+-- z is where the key is printed: the tray's texture runs along z at 0.00796
+-- per pixel (z = 2.348 at x 230 of the texture).
+SURGE_KEYS = {
+  {click = "surgeKeyCrit",  surge = "oSurge", to = "crit",  z = 1.202},
+  {click = "surgeKeyHit",   surge = "oSurge", to = "hit",   z = 0.557},
+  {click = "surgeKeyBlock", surge = "dSurge", to = "block", z = -1.393},
 }
-SURGE_BUTTON_X = -2.55
 CONVERTED_DIE_HIGHLIGHT = {1, 0.8, 0.2}
 
 function createEmptyDieValues()
@@ -40,7 +46,7 @@ function createEmptyDieValues()
       click_function = "dud",
       function_owner = self,
       label = "",
-      position = {-3.12, 0.52, DIE_RESULTS_Z - ((i - 1) * DIE_RESULTS_STEP)},
+      position = {-3.12, 0.52, DIE_RESULTS_Z - ((i - 1) * DIE_RESULTS_STEP) + (result.dz or 0)},
       rotation = {0, -90, 0},
       scale = {0.5, 0.5, 0.5},
       width = 400,
@@ -52,34 +58,34 @@ function createEmptyDieValues()
       alignment = 3
     })
   end
-  for _, conversion in ipairs(SURGE_CONVERSIONS) do
+  for _, key in ipairs(SURGE_KEYS) do
     self.createButton({
-      click_function = conversion.click,
+      click_function = key.click,
       function_owner = self,
-      label = conversion.label,
-      position = {SURGE_BUTTON_X, 0.52, DIE_RESULTS_Z - ((conversion.counter - 1) * DIE_RESULTS_STEP) + conversion.offset},
+      label = "",
+      position = {-3.12, 0.52, key.z},
       rotation = {0, -90, 0},
       scale = {0.5, 0.5, 0.5},
-      width = 330,
-      height = 150,
-      font_size = 100,
-      color = {0.15, 0.15, 0.15, 0.9},
-      font_color = {1, 1, 1, 1},
-      tooltip = "Turn a surge into a " .. conversion.to .. "\nRight-click: turn every surge",
+      width = 110,
+      height = 420,
+      color = {1, 1, 1, 0.01},
+      hover_color = {1, 1, 1, 0.15},
+      press_color = {1, 1, 1, 0.35},
+      tooltip = "Turn a surge into a " .. key.to .. "\nRight-click: turn every surge",
     })
   end
 end
 
-function convertSurgeToHit(_, _, all)
-  convertSurges(SURGE_CONVERSIONS[1], all)
+function surgeKeyCrit(_, _, all)
+  convertSurges(SURGE_KEYS[1], all)
 end
 
-function convertSurgeToCrit(_, _, all)
-  convertSurges(SURGE_CONVERSIONS[2], all)
+function surgeKeyHit(_, _, all)
+  convertSurges(SURGE_KEYS[2], all)
 end
 
-function convertSurgeToBlock(_, _, all)
-  convertSurges(SURGE_CONVERSIONS[3], all)
+function surgeKeyBlock(_, _, all)
+  convertSurges(SURGE_KEYS[3], all)
 end
 
 -- The result a die shows now ("crit", "oSurge", ...).
