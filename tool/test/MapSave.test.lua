@@ -6,10 +6,9 @@
 -- moved then saved went back where it was. The Workshop's map packs carry
 -- pieces with four or five places stacked up.
 
-local src = io.open("mod/src/includes/computer/MapEngine.ttslua"):read("*a")
+local src = io.open("mod/src/includes/computer/MapEngine.ttslua"):read("a")
 local fn = assert(src:match("(function withoutSavedPlace.-\nend)\n"), "withoutSavedPlace not found")
--- Lua 5.1 (the CI's lua) loads a string with loadstring, later ones with load
-assert((rawget(_G, "loadstring") or load)(fn))()
+assert(load(fn))()
 
 local failures = 0
 local function test(name, f)

@@ -27,7 +27,13 @@ jobs:
         run: npm run compile
 
       - name: Install Lua tools
-        run: sudo apt-get update && sudo apt-get install -y lua5.4 lua-check
+        # lua-check brings Lua 5.1 along, which then answers to `lua` and
+        # `luac`: point both at 5.4, the Lua luacheck and the developers use.
+        run: |
+          sudo apt-get update && sudo apt-get install -y lua5.4 lua-check
+          sudo update-alternatives --set lua-interpreter /usr/bin/lua5.4
+          sudo update-alternatives --set lua-compiler /usr/bin/luac5.4
+          lua -v && luac -v
 
       - name: Lint Lua
         run: npm run lint:lua
