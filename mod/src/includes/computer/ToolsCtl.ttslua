@@ -225,7 +225,18 @@ function computerNewTools()
 end
 
 function computerToolsModel()
-  local ok, options = pcall(function() return Brain().call("gGetOverlayOptions") end)
+  -- The switches come from the brain: under the loader it is another object,
+  -- and a table owned by another script cannot be stored in one of ours
+  -- (measured 29/11/2026: "resources owned by different scripts"). Copied
+  -- value by value.
+  local ok, options = pcall(function()
+    local theirs = Brain().call("gGetOverlayOptions")
+    local mine = {}
+    for name, on in pairs(type(theirs) == "table" and theirs or {}) do
+      mine[name] = on == true
+    end
+    return mine
+  end)
   local lect = view.rules and view.rules.lecterns
   local docs = {}
   for i, doc in ipairs(RULES_LIBRARY or {}) do docs[i] = doc.title end
