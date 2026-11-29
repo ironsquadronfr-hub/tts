@@ -29,8 +29,9 @@ jobs:
       - name: Install Lua tools
         # lua-check brings Lua 5.1 along, which then answers to `lua` and
         # `luac`: point both at 5.4, the Lua luacheck and the developers use.
+        # lua5.2 is TTS's Lua: the mod's scripts are compiled by it below.
         run: |
-          sudo apt-get update && sudo apt-get install -y lua5.4 lua-check
+          sudo apt-get update && sudo apt-get install -y lua5.4 lua5.2 lua-check
           sudo update-alternatives --set lua-interpreter /usr/bin/lua5.4
           sudo update-alternatives --set lua-compiler /usr/bin/luac5.4
           lua -v && luac -v
@@ -42,6 +43,8 @@ jobs:
         run: npm run test:lua && npm run test:los
 
       - name: Check include scopes
+        env:
+          TTS_LUAC: luac5.2
         run: npm run check:scopes
 
       - name: Test the release build

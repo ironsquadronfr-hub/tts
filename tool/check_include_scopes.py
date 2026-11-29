@@ -9,6 +9,11 @@ local; inside the blocks it silently reads a nil global instead.
 
 Usage: check_include_scopes.py dist/StarWarsLegion.json
 luac is taken from $LUAC, else the first of luac, luac5.4 on the PATH.
+
+With $TTS_LUAC set to a Lua 5.2 luac (the CI sets luac5.2), every script of
+the save is also compiled by it: TTS runs Lua 5.2 (MoonSharp), and luacheck
+(std lua52) checks the names but not the syntax - `//`, `&` or `<const>` from
+5.3 and 5.4 would pass the tests and break in TTS.
 """
 import json
 import os
@@ -162,11 +167,21 @@ def main(argv):
     luac = find_luac()
     with open(argv[1], encoding='utf-8') as f:
         save = json.load(f)
-    problems, checked = [], 0
+    tts_luac = os.environ.get('TTS_LUAC')
+    if tts_luac and not shutil.which(tts_luac):
+        sys.exit('check_include_scopes: TTS_LUAC=%s not found' % tts_luac)
+    problems, checked, compiled = [], 0, 0
     for label, script in scripts(save):
         if 'do -- scope: ' in script:
             checked += 1
             problems.extend(check(label, script, luac))
+        if tts_luac:
+            compiled += 1
+            _, error = listing(shutil.which(tts_luac), script)
+            if error:
+                problems.append('%s (Lua 5.2, as TTS): %s' % (label, error))
+    if tts_luac:
+        print('check_include_scopes: %d scripts compiled as Lua 5.2 by %s' % (compiled, tts_luac))
     for p in problems:
         print(p)
     print('check_include_scopes: %d scripts checked, %d problem(s)' % (checked, len(problems)))
