@@ -1,15 +1,19 @@
--- Extended overlay module (optional, table-wide toggle), by Iron Squadron.
+-- Extended overlay module (optional), by Iron Squadron.
 --
 -- OFF by default: the mod's original range and cohesion overlays are used and
--- nothing changes. A player turns it on for the whole table with the overlay
--- toggle button in the bottom-right floating menu. While it is on:
---   * the range rulers gain the white range 1/2 band, from the base edge out
---     to 3in;
---   * the Objective and Condition tokens' own R button shows a range 1/2 ring
---     instead of range 1;
---   * cohesion gets a ring on the base sizes the mod has none for (100mm,
---     120mm, 150mm and the two oblong bases);
---   * cohesion stays visible and follows a figure while it is dragged.
+-- nothing changes. Five switches for the whole table, on the computer screen
+-- (TOOLS > Table options, overlayOptions); while one is on, the overlays are
+-- drawn by this module's renderer:
+--   * rangeHalf: the range rulers gain the white range 1/2 band, from the
+--     base edge out to 3in;
+--   * tokenHalf: the Objective and Advantage tokens' own R button shows a
+--     range 1/2 ring instead of range 1;
+--   * bigCohesion: cohesion gets a ring on the base sizes the mod has none
+--     for (100mm, 120mm, 150mm and the two oblong bases);
+--   * followCohesion: cohesion stays visible and follows a figure while it is
+--     dragged;
+--   * multiRange: the range hotkey keeps several ranges at once (the mod's
+--     own keeps one).
 -- The maximum move ring is not handled here: it stays the mod's own.
 --
 -- Load order matters: this file must be required AFTER !/RangeRulers and
@@ -25,6 +29,25 @@ spawnRangeRulerOriginalGlobal     = spawnRangeRuler
 clearRangeRulersOriginalGlobal    = clearRangeRulers
 
 activeOverlays = activeOverlays or {}
+
+-- The five changes, each its own switch for the whole table (the computer
+-- screen, TOOLS > Table options, Martin 29/11/2026). overlayMode follows them:
+-- "extended" while any is on, so every caller that routes through the
+-- extended renderer still asks one question.
+OVERLAY_OPTIONS = {"rangeHalf", "tokenHalf", "bigCohesion", "followCohesion", "multiRange"}
+OVERLAY_OPTION_TEXT = {
+  multiRange = "Several ranges at once with the range hotkey",
+  rangeHalf = "Range 1/2 band on the range rulers",
+  tokenHalf = "Range 1/2 ring on the tokens' R button",
+  bigCohesion = "Cohesion of the big bases",
+  followCohesion = "Cohesion that follows the mini",
+}
+overlayOptions = overlayOptions or {}
+
+local function overlayOn(name)
+  return overlayOptions[name] == true
+end
+
 
 -- ============================================
 -- RENDERER: one real Unity Projector per active overlay, the same kind of
@@ -169,7 +192,7 @@ local function resolveOverlayBundle(kind, fig, params)
         local bs = ownBaseSize(fig)
         if not bs then return nil end
         -- Ours first, for the base sizes the mod has no ring for at all.
-        if OVERLAY_COHESION_BUNDLES[bs] then return OVERLAY_COHESION_BUNDLES[bs] end
+        if overlayOn("bigCohesion") and OVERLAY_COHESION_BUNDLES[bs] then return OVERLAY_COHESION_BUNDLES[bs] end
         if not getCohesionLinks then return nil end
         local links = getCohesionLinks()
         return links and links[bs] or nil
@@ -189,7 +212,7 @@ local function resolveOverlayBundle(kind, fig, params)
         -- (forceFigMode): the full fig-leader bands instead.
         if key and not params.forceFigMode then
             local ok, nm = pcall(function() return fig.getName() end)
-            if ok and nm and TOKEN_RING_BUNDLES[nm] then return TOKEN_RING_BUNDLES[nm] end
+            if overlayOn("tokenHalf") and ok and nm and TOKEN_RING_BUNDLES[nm] then return TOKEN_RING_BUNDLES[nm] end
             if links[key] then return links[key] end
         end
         local bs = rangeBaseSize(fig) or (key and TOKEN_TO_BASESIZE[key])
@@ -197,6 +220,7 @@ local function resolveOverlayBundle(kind, fig, params)
         -- Extended rulers first: same geometry as the mod's, plus the
         -- white range 0.5 band. Fall back to the mod's own bundle if a base
         -- size ever appears that we have no ruler for.
+        if not overlayOn("rangeHalf") then return links[bs] end
         return OVERLAY_RANGE_BUNDLES[bs] or links[bs]
     end
 
@@ -293,7 +317,7 @@ function gClearCohesion(params)
     -- (11 aug): our cohesion stays visible and FOLLOWS the fig during the
     -- drag, like Range does, so clears on a held fig are ignored (the
     -- vanilla onPickedUp clear is the only caller in that state).
-    if fig.held_by_color then return end
+    if fig.held_by_color and overlayOn("followCohesion") then return end
     removeOverlay(fig.getGUID() .. ":cohesion")
 end
 
@@ -312,6 +336,11 @@ function gSpawnRange(params)
     local fig = getObjectFromGUID(params.figGUID)
     if not fig then return end
     local key = fig.getGUID() .. ":range"
+    -- The range hotkey keeps one range at a time, as the mod's own does,
+    -- unless several are allowed. A token's own R button is not the hotkey.
+    if params.forceFigMode and not overlayOn("multiRange") then
+        removeOverlaysOfType("range")
+    end
     removeOverlay(key)
     activeOverlays[key] = {
         type = "range", fig = fig, params = params or {}
@@ -378,7 +407,35 @@ end
 
 overlayMode = overlayMode or "original"  -- "original" | "extended", table-wide
 
+local function syncOverlayMode()
+  overlayMode = "original"
+  for _, name in ipairs(OVERLAY_OPTIONS) do
+    if overlayOptions[name] then overlayMode = "extended" end
+  end
+end
+
 function gGetMode(_) return overlayMode end
+
+function gGetOverlayOptions(_)
+  local out = {}
+  for _, name in ipairs(OVERLAY_OPTIONS) do out[name] = overlayOptions[name] == true end
+  return out
+end
+
+-- Imposes the options read from a save (never toggles). Saves from before the
+-- switches only know the one mode: "extended" means all of them (it already
+-- drew several ranges at once).
+function setOverlayOptionsFromSave(options, mode)
+  overlayOptions = {}
+  for _, name in ipairs(OVERLAY_OPTIONS) do
+    if type(options) == "table" then
+      overlayOptions[name] = options[name] == true
+    else
+      overlayOptions[name] = mode == "extended"
+    end
+  end
+  syncOverlayMode()
+end
 
 -- Which fig currently owns the vanilla (original-mode) Range bundle, so a
 -- second trigger on the same fig turns it off like vanilla
@@ -418,8 +475,7 @@ function gRangeTrigger(params)
     end
 end
 
-function toggleExtendedOverlays(_, _, _)
-    overlayMode = (overlayMode == "extended") and "original" or "extended"
+local function wipeOverlays()
     -- Wipe both renderers' overlays so stale visuals don't linger after the
     -- toggle; each player just re-triggers their hotkey.
     removeOverlaysOfType("cohesion")
@@ -451,10 +507,29 @@ function toggleExtendedOverlays(_, _, _)
     pcall(clearRangeRulersOriginalGlobal)
     selectedUnitObj = nil
     originalRangeGUID = nil
+end
+
+-- The one switch of old (and of the floating menu): all of them together.
+function toggleExtendedOverlays(_, _, _)
+    local on = overlayMode ~= "extended"
+    for _, name in ipairs(OVERLAY_OPTIONS) do overlayOptions[name] = on end
+    syncOverlayMode()
+    wipeOverlays()
     broadcastToAll(
-        (overlayMode == "extended") and "Extended range and cohesion overlays ON for the whole table."
-                                or "Extended range and cohesion overlays OFF: the mod's original overlays are back.",
-        (overlayMode == "extended") and {0.55, 0.9, 0.6} or {0.9, 0.75, 0.55})
+        on and "Extended range and cohesion overlays ON for the whole table."
+           or "Extended range and cohesion overlays OFF: the mod's original overlays are back.",
+        on and {0.55, 0.9, 0.6} or {0.9, 0.75, 0.55})
+    deferOverlayToggleRefresh()
+end
+
+-- One of the four, from the computer screen.
+function toggleOverlayOption(name)
+    if not OVERLAY_OPTION_TEXT[name] then return end
+    overlayOptions[name] = not overlayOn(name)
+    syncOverlayMode()
+    wipeOverlays()
+    broadcastToAll(OVERLAY_OPTION_TEXT[name] .. (overlayOn(name) and ": ON" or ": OFF") .. " for the whole table.",
+        overlayOn(name) and {0.55, 0.9, 0.6} or {0.9, 0.75, 0.55})
     deferOverlayToggleRefresh()
 end
 

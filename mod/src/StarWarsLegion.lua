@@ -32,6 +32,7 @@ function onSave()
     clocks = chessClocksActive,
     welcome = welcomeDialogActive,
     overlays = overlayMode,
+    overlayOptions = gGetOverlayOptions(),
     poiSnap = isPoiSnapEnabled(),
     poiRecon = isPoiReconPlacement(),
     -- The chess clocks have no script of their own to keep their time.
@@ -128,7 +129,7 @@ function onload(saveData)
     -- Impose the saved overlay mode (never toggle: an undo replays this whole
     -- function with the snapshot's state). Saves from before the key default
     -- to the mod's original overlays, as they always did.
-    overlayMode = (loadData.overlays == "extended") and "extended" or "original"
+    setOverlayOptionsFromSave(loadData.overlayOptions, loadData.overlays)
     -- Saves written before the welcome dialog was remembered have no such key,
     -- and those players expect to be greeted as they always were.
     initUI(loadData.welcome ~= false)
