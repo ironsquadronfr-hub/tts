@@ -38,6 +38,9 @@ jobs:
       - name: Check include scopes
         run: npm run check:scopes
 
+      - name: Test the release build
+        run: python3 loader/test_build_release.py
+
   release:
     # Only main publishes the "latest" release; other branches are only checked.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

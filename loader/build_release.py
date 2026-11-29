@@ -3,6 +3,7 @@
 
     python3 loader/build_release.py dist/StarWarsLegion.json OUT_DIR VERSION [--shell-save FILE]
                                     [--assets-map loader/assets-map.csv]
+                                    [--store-manifest ../swl-assets/MANIFEST.csv]
 
 OUT_DIR receives the four files the shell downloads:
   manifest.json   version, file names, UI image assets, brain state
@@ -25,6 +26,16 @@ written as a table key (`["https://..."] =`) is left alone: those are lookup
 tables matched against map files downloaded at play time, which still carry the
 old addresses. The Featured Maps are such files, so the map also fills the game
 controller's REPATRIATED_ASSETS, which rewrites them as they arrive.
+
+--store-manifest (with --assets-map) versions the files of our store that were
+replaced in place: TTS caches a file by its address and never asks again, so a
+file overwritten in swl-assets is loaded as FILE?v=<first 8 characters of its
+sha256>, a new address for TTS. The manifest's `remplace` column marks those
+files (the date of the last replacement); a file never replaced keeps its bare
+address, so nobody downloads it again. Every way the release names such a file
+gets the version: our full addresses, and the bare file names of the tables
+the game controller builds addresses from at play time (MIRRORED_ASSETS,
+REPATRIATED_ASSETS, TERRAIN_COLLIDERS).
 """
 import csv
 import json
@@ -43,6 +54,7 @@ HANDLER = re.compile(r'\b(on[A-Z]\w*)="([^"/]+)"')
 # store (to the SWL TTS organisation, say) means changing this line and the
 # game controller's ASSET_STORE.
 ASSET_STORE = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/'
+STORE_PATH = 'swl-assets/main/assets/'
 
 # A quoted address: in Lua source "...", inside a JSON-encoded script \"...\".
 QUOTED_URL = re.compile(r'(?<=")(https?://[^"\\\s]+)(?=\\?")')
@@ -69,6 +81,77 @@ def rewrite_urls(text, mapping, counts):
     return QUOTED_URL.sub(one, text)
 
 
+def load_store_versions(path):
+    """{file: version} for the files of the store replaced in place."""
+    with open(path, encoding='utf-8', newline='') as f:
+        return {r['fichier']: r['sha256'][:8] for r in csv.DictReader(f) if (r.get('remplace') or '').strip()}
+
+
+_VERSION_PATTERNS = {}
+
+
+def version_files(text, versions, counts):
+    """Gives each replaced file its ?v=, wherever the text names it: after our
+    store's path, or as a bare quoted file name (\" inside a JSON-encoded
+    script). A ?v= already there (a file replaced again) is updated."""
+    if not versions:
+        return text
+    key = tuple(sorted(versions))
+    pattern = _VERSION_PATTERNS.get(key)
+    if pattern is None:
+        names = '|'.join(re.escape(n) for n in sorted(versions, key=len, reverse=True))
+        pattern = _VERSION_PATTERNS[key] = re.compile(
+            r'(%s|(?<="))(%s)(?:\?v=[0-9a-f]+)?(?=\\?")' % (re.escape(STORE_PATH), names))
+
+    def one(m):
+        name = m.group(2)
+        counts[name] = counts.get(name, 0) + 1
+        return m.group(1) + name + '?v=' + versions[name]
+    return pattern.sub(one, text)
+
+
+def serve_from_store(save, mapping, featured, counts):
+    """The --assets-map step: every address of the map, in the brain, the
+    objects and the UI assets, becomes our store's; the game controller's
+    REPATRIATED_ASSETS gets the Featured Map addresses."""
+    save['LuaScript'] = rewrite_urls(save['LuaScript'], mapping, counts)
+    filled = 0
+    for i, obj in enumerate(save['ObjectStates']):
+        line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
+        if REPATRIATED in line:
+            # JSON-encoded: the table goes in as the script text, then is
+            # encoded with the rest of the line.
+            obj = json.loads(line)
+            obj['LuaScript'] = obj['LuaScript'].replace(REPATRIATED, repatriated_table(featured), 1)
+            line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
+            filled += 1
+        save['ObjectStates'][i] = json.loads(rewrite_urls(line, mapping, counts))
+    assert filled == 1, 'REPATRIATED_ASSETS found %d times' % filled
+    for asset in save.get('CustomUIAssets') or []:
+        if asset.get('URL') in mapping:
+            counts[asset['URL']] = counts.get(asset['URL'], 0) + 1
+            asset['URL'] = ASSET_STORE + mapping[asset['URL']]
+
+
+def version_store_files(save, versions, counts):
+    """The --store-manifest step: the replaced files of our store get their
+    ?v= in the brain, the objects and the UI assets."""
+    if not versions:
+        return
+    save['LuaScript'] = version_files(save['LuaScript'], versions, counts)
+    for i, obj in enumerate(save['ObjectStates']):
+        line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
+        versioned = version_files(line, versions, counts)
+        if versioned is not line:
+            save['ObjectStates'][i] = json.loads(versioned)
+    for asset in save.get('CustomUIAssets') or []:
+        url = asset.get('URL') or ''
+        name = url[len(ASSET_STORE):].split('?')[0] if url.startswith(ASSET_STORE) else None
+        if name in versions:
+            counts[name] = counts.get(name, 0) + 1
+            asset['URL'] = ASSET_STORE + name + '?v=' + versions[name]
+
+
 def lua_string(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
@@ -91,23 +174,15 @@ def main(argv):
     counts = {}
     if '--assets-map' in argv:
         mapping, featured = load_assets_map(argv[argv.index('--assets-map') + 1])
-        save['LuaScript'] = rewrite_urls(save['LuaScript'], mapping, counts)
-        filled = 0
-        for i, obj in enumerate(save['ObjectStates']):
-            line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
-            if REPATRIATED in line:
-                # JSON-encoded: the table goes in as the script text, then is
-                # encoded with the rest of the line.
-                obj = json.loads(line)
-                obj['LuaScript'] = obj['LuaScript'].replace(REPATRIATED, repatriated_table(featured), 1)
-                line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
-                filled += 1
-            save['ObjectStates'][i] = json.loads(rewrite_urls(line, mapping, counts))
-        assert filled == 1, 'REPATRIATED_ASSETS found %d times' % filled
-        for asset in save.get('CustomUIAssets') or []:
-            if asset.get('URL') in mapping:
-                counts[asset['URL']] = counts.get(asset['URL'], 0) + 1
-                asset['URL'] = ASSET_STORE + mapping[asset['URL']]
+        serve_from_store(save, mapping, featured, counts)
+
+    versioned = {}
+    if '--store-manifest' in argv:
+        if '--assets-map' not in argv:
+            sys.exit('--store-manifest goes with --assets-map (the beta)')
+        version_store_files(save, load_store_versions(argv[argv.index('--store-manifest') + 1]), versioned)
+    elif '--assets-map' in argv:
+        print('WARNING: no --store-manifest, files replaced in the store are not versioned')
 
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, 'brain.lua'), 'w', encoding='utf-8') as f:
@@ -145,6 +220,9 @@ def main(argv):
     if '--assets-map' in argv:
         print('assets map: %d addresses served from our store (%d replacements), %d Featured Map addresses rewritten at play time' % (
             len(counts), sum(counts.values()), len(featured)))
+    if versioned:
+        print('store versions: %d replaced files given their ?v= (%d places): %s' % (
+            len(versioned), sum(versioned.values()), ', '.join(sorted(versioned))))
 
     if shell_save:
         shell = dict(save)

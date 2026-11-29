@@ -8,7 +8,10 @@ Fails (exit 1) when:
     lookup-table key);
   - an address the release loads is on a host outside the allowed list;
   - a file of our store the release points at is missing from the store's
-    manifest, differs from it on disk, or is not served by GitHub at that size.
+    manifest, differs from it on disk, or is not served by GitHub at that size;
+  - a file replaced in the store (manifest column `remplace`) is named anywhere
+    without the version build_release.py gives it (?v=<first 8 of its sha256>),
+    or with a stale one: TTS would keep showing the old file from its cache.
 """
 import concurrent.futures as cf
 import csv
@@ -104,7 +107,20 @@ def main(argv):
     with open(os.path.join(store, 'MANIFEST.csv'), encoding='utf-8', newline='') as f:
         for r in csv.DictReader(f):
             manifest[r['fichier']] = r
-    files = sorted(({u[len(STORE):] for u in ours} | set(mapping.values())) - {''})
+    versions = {n: r['sha256'][:8] for n, r in manifest.items() if (r.get('remplace') or '').strip()}
+    for u in ours:
+        name, _, query = u[len(STORE):].partition('?')
+        if name in versions and query != 'v=' + versions[name]:
+            errors.append('replaced file loaded without its version v=%s: %s' % (versions[name], u))
+        elif name not in versions and query.startswith('v='):
+            errors.append('version on a file never replaced: ' + u)
+    for name, v in versions.items():
+        # the bare file names of the game controller's tables (full addresses
+        # are checked above)
+        for m in re.finditer(r'(?<=")%s(\?v=[0-9a-f]+)?(?=\\?")' % re.escape(name), text):
+            if m.group(1) != '?v=' + v:
+                errors.append('replaced file named without its version v=%s: %s' % (v, text[max(0, m.start() - 60):m.end() + 2]))
+    files = sorted(({u[len(STORE):].split('?')[0] for u in ours} | set(mapping.values())) - {''})
     for name in files:
         path = os.path.join(store, 'assets', name)
         if name.startswith('veil-backdrops/'):
@@ -117,7 +133,9 @@ def main(argv):
             errors.append('differs from the manifest: ' + name)
 
     def served(name):
-        req = urllib.request.Request(STORE + name, method='HEAD', headers={'User-Agent': 'swl-release-check'})
+        # a replaced file is asked with its version, past GitHub's 5-minute cache
+        url = STORE + name + ('?v=' + versions[name] if name in versions else '')
+        req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'swl-release-check'})
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 size = r.headers.get('Content-Length')
