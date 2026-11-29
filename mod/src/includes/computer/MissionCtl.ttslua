@@ -27,7 +27,7 @@ local HISTORY_LABELS = {
 }
 
 function computerNewMission()
-  return {cards = {}, replaced = {}, history = {}, errors = {}}
+  return {cards = {}, replaced = {}, replacedOwners = {}, history = {}, errors = {}}
 end
 
 -- The Mission object of a Standard or Recon build (rules engine), saved as
@@ -55,14 +55,55 @@ function computerMissionSave()
   return nil
 end
 
+-- The cards replaced in a slot stay underneath (names in m.replaced, the
+-- deck each came from in m.replacedOwners), five cards at most with the one
+-- in play (COMPUTER_STACK_MAX, ViewsMission), as the old computer stacked
+-- them; past that the oldest goes.
+-- (one local table: the screen's script is near Lua's 200 locals)
+local Stack = {pushes = 0}
+
+function Stack.push(slot, card)
+  local m = game.mission
+  Stack.pushes = Stack.pushes + 1
+  m.replaced[slot] = m.replaced[slot] or {}
+  m.replacedOwners = m.replacedOwners or {}
+  m.replacedOwners[slot] = m.replacedOwners[slot] or {}
+  table.insert(m.replaced[slot], card.name)
+  table.insert(m.replacedOwners[slot], card.owner or false)
+  while #m.replaced[slot] > COMPUTER_STACK_MAX do
+    table.remove(m.replaced[slot], 1)
+    table.remove(m.replacedOwners[slot], 1)
+  end
+end
+
+-- A reshuffled deck takes its cards back: they leave the stacks, so a card
+-- drawn again never sits on a copy of itself (as the old computer did).
+Stack.KIND_SLOTS = {objective = {"objective"}, secondary = {"secondary"}, advantage = {"advBlue", "advRed"}}
+
+function Stack.dropReshuffled(seat, kind)
+  local m = game.mission
+  m.replacedOwners = m.replacedOwners or {} -- a save of before has none
+  for _, slot in ipairs(Stack.KIND_SLOTS[kind] or {}) do
+    local names, owners = m.replaced[slot] or {}, (m.replacedOwners or {})[slot] or {}
+    local keptNames, keptOwners = {}, {}
+    for i, name in ipairs(names) do
+      if owners[i] ~= seat then
+        keptNames[#keptNames + 1] = name
+        keptOwners[#keptOwners + 1] = owners[i]
+      end
+    end
+    m.replaced[slot] = keptNames
+    m.replacedOwners[slot] = keptOwners
+  end
+end
+
 -- A card in a slot, keeping the one it replaces underneath.
 local function setSlot(slot, card)
   local m = game.mission
   local old = m.cards[slot]
   if old and card and old.name == card.name then return end
   if old and old.name then
-    m.replaced[slot] = m.replaced[slot] or {}
-    table.insert(m.replaced[slot], old.name)
+    Stack.push(slot, old)
   end
   m.cards[slot] = card and {name = card.name, owner = card.owner, hidden = card.hidden} or nil
 end
@@ -155,7 +196,7 @@ local function readMissionDecks()
   end
   if not ok then
     for _, e in ipairs(errors) do
-      broadcastToAll((e.seat and (e.seat .. " player: ") or "") .. e.text, e.warn and {1, 0.8, 0.4} or {1, 0.4, 0.4})
+      broadcastToAll((e.seat and (e.seat .. " seat: ") or "") .. e.text, e.warn and {1, 0.8, 0.4} or {1, 0.4, 0.4})
     end
     return "decks:error"
   end
@@ -227,16 +268,32 @@ actions["act"] = function(action)
     if a == action then allowedNow = true end
   end
   if not allowedNow then return end
+  -- named by role, the seat beside it (the blue player may sit at the red seat)
+  local who = (seat == flow.blueSeat and "Blue player" or "Red player")
+  -- the slot this action replaces, and what it held: a card can be replaced
+  -- by one of the same name (both decks hold the same cards), which setSlot
+  -- alone would not see as a change
+  local target = ({replaceObjective = "objective", replaceSecondary = "secondary",
+    replaceOwnAdvantage = SLOT_OF_SEAT[seat], forceOpponentAdvantage = SLOT_OF_SEAT[Mission.otherSeat(seat)]})[action]
+  local m0 = game.mission
+  local before = target and m0.cards[target]
+  before = before and {name = before.name, owner = before.owner}
+  local pushesBefore = Stack.pushes
   local drawn = e:modify(seat, action)
-  local message = seat .. " player: " .. ACTION_LABELS[action]
+  local message = who .. " (" .. seat .. " seat): " .. ACTION_LABELS[action]
   if drawn then message = message .. " -> " .. drawn.name end
   broadcastToAll(message, {0.8, 0.9, 1})
-  if e.reshuffled then
-    broadcastToAll(e.reshuffled.seat .. " player: " .. Deck.BATTLE_KINDS[e.reshuffled.kind].label .. " deck reshuffled", {0.8, 0.9, 1})
+  local reshuffled = e.reshuffled
+  if reshuffled then
+    broadcastToAll(reshuffled.seat .. " seat: " .. Deck.BATTLE_KINDS[reshuffled.kind].label .. " deck reshuffled", {0.8, 0.9, 1})
     e.reshuffled = nil
   end
   syncCards(false)
-  table.insert(game.mission.history, seat .. " " .. HISTORY_LABELS[action])
+  if drawn and before and Stack.pushes == pushesBefore then
+    Stack.push(target, before)
+  end
+  if reshuffled then Stack.dropReshuffled(reshuffled.seat, reshuffled.kind) end
+  table.insert(game.mission.history, who .. " " .. HISTORY_LABELS[action])
   press(computerActionKey(action))
   game.mission.blueSeat = flow.blueSeat
 end
@@ -435,11 +492,13 @@ function computerMissionRestart()
   computerScoreReset()
 end
 
-actions["zoom"] = function(slot)
+-- zoom:<slot>, or zoom:<slot>:<i> for the i-th card replaced in that slot
+actions["zoom"] = function(arg)
+  local slot, index = arg:match("^(%w+):?(%d*)$")
   local m = game.mission
   local card = m.cards[slot]
   if not card or card.hidden then return end
-  view.zoom = {slot = slot}
+  view.zoom = {slot = slot, index = tonumber(index)}
 end
 
 actions["zoomGame"] = function(slot)
@@ -469,6 +528,15 @@ local function pickerModel(img, scenario)
   return {slot = p.slot, items = p.items, page = p.page, images = images}
 end
 
+-- The images of the cards replaced in a slot, oldest first.
+function Stack.images(img, slot, scenario)
+  local out = {}
+  for i, name in ipairs(game.mission.replaced[slot.key] or {}) do
+    out[i] = img(Deck:getBattleCardImage(slot.kind, name, scenario))
+  end
+  return out
+end
+
 function computerMissionModel(img)
   local m = game.mission
   local scenario = m.scenario or "standard"
@@ -481,6 +549,7 @@ function computerMissionModel(img)
         hidden = card.hidden,
         image = not card.hidden and img(Deck:getBattleCardImage(s.kind, card.name, scenario)) or nil,
         replaced = m.replaced[s.key],
+        replacedImages = Stack.images(img, s, scenario),
       }
     end
   end
@@ -490,7 +559,8 @@ function computerMissionModel(img)
     for _, a in ipairs(e:availableActions(ComputerFlow.actingSeat(flow))) do
       local label = ACTION_LABELS[a]
       if a == "forceOpponentAdvantage" then
-        label = "Replace " .. Mission.otherSeat(ComputerFlow.actingSeat(flow)) .. "'s Advantage"
+        local other = Mission.otherSeat(ComputerFlow.actingSeat(flow))
+        label = "Replace the " .. (other == flow.blueSeat and "blue" or "red") .. " player's Advantage"
       end
       actionsList[#actionsList + 1] = {id = a, label = label}
     end

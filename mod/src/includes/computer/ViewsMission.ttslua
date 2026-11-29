@@ -103,6 +103,20 @@ local STEPS = {
 }
 
 local CY, CH = 222, 380
+-- how much of a replaced card shows above the one that replaced it: its title
+local STACK_STEP = 32
+-- the cards kept under the one in play: four (five cards in all, as the old
+-- computer); MissionCtl drops the oldest past that
+COMPUTER_STACK_MAX = 4
+
+-- How far down the deepest stack of cards reaches, for what is drawn under it.
+local function stackDepth(m)
+  local n = 0
+  for _, card in pairs(m.cards or {}) do
+    n = math.max(n, math.min(#(card.replacedImages or {}), COMPUTER_STACK_MAX))
+  end
+  return n * STACK_STEP
+end
 local CW = math.floor(CH * COMPUTER_CARD_RATIO + 0.5)
 local CGAP = 30
 local PX0 = 60 + 4 * (CW + CGAP) + 20
@@ -123,10 +137,22 @@ local function cardRow(b, model, m)
       b:text(x, CY + 230, CW, 40, "HIDDEN", 28, C.grey, "MiddleCenter")
       b:text(x, CY + 270, CW, 40, "revealed at setup", 22, "#6E6E6E", "MiddleCenter")
     elseif card and card.image then
-      ComputerViews.card(b, x, CY, CH, card.image, {id = "zoom:" .. slot.key, tooltip = card.name})
-      if card.replaced and #card.replaced > 0 then
-        b:text(x, CY + CH + 6, CW + 20, 30, "replaced: " .. card.replaced[#card.replaced], 22, C.grey, "MiddleLeft", {overflow = true})
+      -- the cards replaced stay underneath, their title showing above the
+      -- card that replaced them (as the old computer stacked them), every card
+      -- at its size: the stack grows downwards; a click on a title shows that
+      -- card
+      local under = card.replacedImages or {}
+      local n = math.min(#under, COMPUTER_STACK_MAX)
+      local first = #under - n
+      for k = 1, n do
+        local r = first + k
+        local cy = CY + (k - 1) * STACK_STEP
+        if under[r] then
+          ComputerViews.card(b, x, cy, CH, under[r])
+          b:hit(x, cy, CW, STACK_STEP, "zoom:" .. slot.key .. ":" .. r, "Replaced: " .. (card.replaced[r] or ""))
+        end
       end
+      ComputerViews.card(b, x, CY + n * STACK_STEP, CH, card.image, {id = "zoom:" .. slot.key, tooltip = card.name})
     elseif card then
       ComputerViews.emptyCard(b, x, CY, CW, CH, slotColor)
       b:text(x + 10, CY, CW - 20, CH, card.name, 26, C.white, "MiddleCenter")
@@ -147,7 +173,8 @@ end
 
 -- The players' battle decks (Standard), and the turns so far.
 local function decksPanel(b, m)
-  local y = 680
+  -- below the cards, lower when a stack of replaced cards reaches further
+  local y = math.max(680, CY + CH + stackDepth(m) + 14)
   b:frame(44, y, 1196, H - 76 - y, {line = C.line, c = 18})
   b:text(70, y + 12, 600, 40, "BATTLE DECKS", 26, C.amber, "MiddleLeft")
   if not m.decks then
@@ -198,7 +225,7 @@ local function stepPanel(b, model, m)
     local y = 290
     for _, e in ipairs(m.errors or {}) do
       if y > 560 then break end
-      b:text(90, y, 190, 44, e.seat and (e.seat .. " player") or "", 26, SEAT_COLOR[e.seat] or C.grey, "UpperLeft")
+      b:text(90, y, 190, 44, e.seat and (e.seat .. " seat") or "", 26, SEAT_COLOR[e.seat] or C.grey, "UpperLeft")
       b:text(290, y, 930, 50, e.text, 24, e.warn and C.grey or C.white, "UpperLeft")
       y = y + 56
     end
@@ -232,15 +259,17 @@ local function stepPanel(b, model, m)
       {id = "blueIs:Red", label = "Red seat is the blue player", color = C.red}}, 76)
   elseif f.mission == "reveal" then
     local seat = f.blueSeat
-    b:frame(x, CY - 30, w, 440, {line = SEAT_COLOR[seat], width = 3, c = 18})
-    b:text(x + 24, CY - 16, w - 48, 44, "BLUE PLAYER (" .. seat:upper() .. " SEAT)", 30, SEAT_COLOR[seat], "MiddleLeft")
+    b:frame(x, CY - 30, w, 440, {line = C.blue, width = 3, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "BLUE PLAYER  (" .. seat:lower() .. " seat)", 30, C.blue, "MiddleLeft")
     b:text(x + 24, CY + 36, w - 48, 120, "Reveal an Objective or a Secondary from your deck. The red player reveals the other kind; each player reveals an Advantage.", 22, C.white, "UpperLeft")
     keys(CY + 200, {{id = "revealObjective", label = "Reveal Objective"}, {id = "revealSecondary", label = "Reveal Secondary"}}, 76)
   elseif f.mission == "modify" then
+    -- named and coloured by role, the seat beside it: the blue player may sit
+    -- at the red seat
     local seat = ComputerFlow.actingSeat(f)
-    b:frame(x, CY - 30, w, 440, {line = SEAT_COLOR[seat], width = 3, c = 18})
-    local role = seat == f.blueSeat and "blue player" or "red player"
-    b:text(x + 24, CY - 16, w - 48, 44, seat:upper() .. " SEAT'S TURN  (" .. role .. ")", 30, SEAT_COLOR[seat], "MiddleLeft")
+    local role = seat == f.blueSeat and "Blue" or "Red"
+    b:frame(x, CY - 30, w, 440, {line = SEAT_COLOR[role], width = 3, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, role:upper() .. " PLAYER'S TURN  (" .. seat:lower() .. " seat)", 30, SEAT_COLOR[role], "MiddleLeft")
     b:text(x + 24, CY + 26, w - 48, 34, "Turn " .. (f.turn + 1) .. " of " .. COMPUTER_MODIFY_TURNS .. ".  Modify the mission, or pass.", 22, C.grey, "MiddleLeft")
     local actions = m.actions or {}
     local y = CY + 76
@@ -262,8 +291,8 @@ local function stepPanel(b, model, m)
     end
   elseif f.mission == "side" then
     local seat = f.blueSeat
-    b:frame(x, CY - 30, w, 440, {line = SEAT_COLOR[seat], width = 3, c = 18})
-    b:text(x + 24, CY - 16, w - 48, 44, "BLUE PLAYER (" .. seat:upper() .. " SEAT)", 30, SEAT_COLOR[seat], "MiddleLeft")
+    b:frame(x, CY - 30, w, 440, {line = C.blue, width = 3, c = 18})
+    b:text(x + 24, CY - 16, w - 48, 44, "BLUE PLAYER  (" .. seat:lower() .. " seat)", 30, C.blue, "MiddleLeft")
     b:text(x + 24, CY + 40, w - 48, 36, "Choose your table edge.", 26, C.white, "MiddleLeft")
     b:text(x + 24, CY + 76, w - 48, 34, "Players keep their seats: the other side flips the map.", 20, C.grey, "MiddleLeft")
     keys(CY + 130, {{id = "keepSide", label = "Keep this side"}, {id = "flipSide", label = "Take the other side (flip map)"}}, 76)

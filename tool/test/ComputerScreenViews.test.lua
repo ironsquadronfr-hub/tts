@@ -110,7 +110,8 @@ end
 local function missionModel(state)
   local cards = {}
   if state.mission ~= "none" and state.mission ~= "reading" and state.mission ~= "decksError" then
-    cards.objective = {name = "Close the Pocket", image = CARD, replaced = {"Payload"}}
+    cards.objective = {name = "Close the Pocket", image = CARD, replaced = {"Payload", "Outflank", "Cauldron", "Breakthrough"},
+      replacedImages = {CARD, CARD, CARD, CARD}}
     cards.secondary = {name = "Sweep and Clear", image = CARD}
     cards.advBlue = {name = "Advanced Intel", hidden = state.kind == "recon"}
     cards.advRed = {name = 'Fortified "Position" & <co>', image = CARD}
@@ -233,6 +234,20 @@ test("a confirmation covers the screen and offers both answers", function()
   for _, id in ipairs(hits(xml)) do ids[id] = true end
   assert(ids.confirm and ids.cancel, "confirm and cancel")
   assert(xml:find("Clear the map?", 1, true), "the question")
+end)
+
+test("MISSION: five cards stack in a slot, each title underneath a key to see it", function()
+  local found = false
+  for _, s in ipairs(STATES) do
+    if s.tab == "mission" and not s.confirm and s.mission == "modify" then
+      local ids = {}
+      for _, id in ipairs(hits(render(s))) do ids[id] = true end
+      for i = 1, 4 do assert(ids["zoom:objective:" .. i], "the stack's key " .. i) end
+      assert(ids["zoom:objective"], "the card in play")
+      found = true
+    end
+  end
+  assert(found, "a modify state was drawn")
 end)
 
 test("text is escaped", function()

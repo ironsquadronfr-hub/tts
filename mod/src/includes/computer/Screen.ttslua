@@ -168,6 +168,9 @@ local function zoomModel()
   end
   local m = computerMissionModel(img)
   local c = m.cards[z.slot]
+  if c and z.index and c.replacedImages and c.replacedImages[z.index] then
+    return {image = c.replacedImages[z.index], replaced = {"replaced by " .. c.name}}
+  end
   if c and c.image then
     return {image = c.image, replaced = c.replaced}
   end
