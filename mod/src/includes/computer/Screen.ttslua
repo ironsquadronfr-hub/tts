@@ -378,6 +378,26 @@ function computerShowSource(source)
   end
 end
 
+-- The cartridge slot: a cartridge put in or taken out shows in the list at
+-- once, when the list on show is the slot's. TTS sends these events anyway;
+-- anything but the slot's zone is one comparison and nothing more.
+local function slotChanged(zone)
+  if zone ~= mountZone or view.map.source ~= "cartridge" then return end
+  -- a cartridge just dropped answers once it has settled in
+  Wait.frames(function()
+    computerShowSource("cartridge")
+    computerDraw()
+  end, 10)
+end
+
+function onObjectEnterZone(zone)
+  slotChanged(zone)
+end
+
+function onObjectLeaveZone(zone)
+  slotChanged(zone)
+end
+
 actions["src"] = function(arg)
   computerShowSource(arg)
 end

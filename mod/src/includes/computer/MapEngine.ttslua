@@ -380,38 +380,18 @@ function loadMap()
     -- spawn cartridge
     if loadedCartridge ~= nil then
         clearZones()
-        -- A copy is drained, not the cartridge in the slot: it stays full, to
-        -- be loaded again, and saving meanwhile cannot cut a load short.
-        local copy = loadedCartridge.clone({position = {0, -10, 0}})
-        -- a clone answers nothing for a few frames (measured 29/11/2026)
-        local want = loadedCartridge.getQuantity()
-        -- clone() leaves the copy in the slot whatever position it is given
-        -- (measured 29/11/2026): move it under the table, out of the slot
-        -- and of the battlefield, held still.
-        local moved = false
-        local function ready()
-            if copy.isDestroyed() or copy.spawning then return false end
-            if not moved then
-                moved = true
-                copy.setLock(true)
-                copy.setPosition({0, -10, 0})
-                return false
-            end
-            local ok, q = pcall(function() return copy.getQuantity() end)
-            return ok == true and type(q) == "number" and q >= want
-        end
-        Wait.condition(function()
-            Wait.frames(function()
-                spawnMapFromCartridge(copy, function(abandoned)
-                    destroyIfAlive(copy)
-                    if not abandoned then ComputerMapReport("done") end
-                end)
-            end, 30)
-        end, ready, 5,
-        function()
-            destroyIfAlive(copy)
-            ComputerMapReport("failed", "The cartridge could not be read.")
-        end)
+        -- The cartridge is read back and opened as a copy, repaired as a
+        -- featured map is (dead Steam host, swapped and mirrored assets,
+        -- colliders, pieces set back): an old cartridge from the Workshop
+        -- still points at cloud-3. The cartridge in the slot stays full, to
+        -- be loaded again, and saving meanwhile cannot cut a load short. The
+        -- copy opens under the table, out of the slot and of the battlefield.
+        local json = loadedCartridge.getJSON()
+        ComputerMapReport("unpacking")
+        mapRuleSet(0)
+        Wait.frames(function()
+            openCartridgeJson(repairDeadSteamHost(json), {0, -10, 0})
+        end, 1)
     else
         ComputerMapReport("failed", "No map cartridge in the slot by the computer.")
     end
@@ -1246,12 +1226,23 @@ function unpackMap(text)
     end
     -- Don't hold the whole file alive through the spawn cascade.
     text = nil
+    openCartridgeJson(json, dataDiskMount.getPosition())
+  end, 1)
+end
+
+
+-- Opens a map cartridge from its JSON (a featured map, or the cartridge in
+-- the slot read back and repaired) and lays its map out. The cartridge spawned
+-- is a copy, destroyed once drained.
+function openCartridgeJson(json, position)
     local spawned = false
     spawnObjectJSON({
       json = json,
-      position = dataDiskMount.getPosition(),
+      position = position,
       callback_function = function(disk)
         spawned = true
+        -- held still: a copy opened under the table must not fall away
+        pcall(function() disk.setLock(true) end)
         -- Measured 29/11/2026: right after the spawn the bag may not hold its
         -- pieces yet (getObjects raises). Wait until it answers.
         local function ready()
@@ -1275,10 +1266,8 @@ function unpackMap(text)
         end)
       end
     })
-    -- extractCartridgeJson trusts the shape of the file, and the featured
-    -- list is fetched live, so one day a map may not match it. The engine
-    -- rejects JSON it cannot read by never calling back at all - without
-    -- this the screen would sit on UNPACKING MAP for ever, saying nothing.
+    -- The engine rejects JSON it cannot read by never calling back at all:
+    -- without this the screen would sit on its progress for ever.
     Wait.time(function()
       if not spawned then
         printToAll("Failed to unpack map.")
@@ -1286,9 +1275,7 @@ function unpackMap(text)
         ComputerMapReport("failed", "The map did not unpack in 10 s.")
       end
     end, 10)
-  end, 1)
 end
-
 
 function changeBattlefieldTint(tint)
     enterTintData(gameData, "battlefieldTint", tint)
