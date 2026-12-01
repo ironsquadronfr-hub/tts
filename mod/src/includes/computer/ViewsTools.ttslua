@@ -134,8 +134,8 @@ function ComputerViews.tools(b, model)
     {"icon_translate", "Rules language", "PDFs on the lecterns: " .. (t.language == "fr" and "French" or "English"), {new = true, id = "language", tooltip = "English (VO) or French (VF) for the rulebooks sent to the lecterns from now on"}},
     {"icon_calculator", "Chess clocks", "Set each player's time", {new = true, id = "clocks",
       tooltip = "Sets the time on each player's chess clock, shows or hides the clocks, pauses them"}},
-    {"icon_weather", "Table ambience", "Map dust and fog: " .. (t.ambienceOff and "hidden" or "shown"), {new = true, id = "ambience", on = not t.ambienceOff,
-      tooltip = "Shows or hides the dust, fog or mist that some maps bring"}},
+    {"icon_weather", "Table ambience", "Map dust, fog and effects: " .. (t.ambienceOff and "hidden" or "shown"), {new = true, id = "ambience", on = not t.ambienceOff,
+      tooltip = "Shows or hides the dust, fog, mist and the other effects some maps bring (their names carry [Ambience])"}},
   }
   for i, ti in ipairs(tiles) do
     local x0 = 44 + ((i - 1) % cols) * (tw + gap)

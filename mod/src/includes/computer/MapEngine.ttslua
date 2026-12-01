@@ -64,10 +64,12 @@ end
 -- A map's dust, fog or mist covers the whole battlefield from its centre, and
 -- its particles are built for the way the map places it: turned around, its
 -- gusts swing out in huge circles. It stays as it is when the map flips.
+-- Any other ambience effect a map brings carries "[Ambience]" in its name
+-- (Aldhani's Eye: the sky plate, its projector, the plates on the forests).
 function isMapAmbience(obj)
   local name = string.lower(obj.getName() or "")
   return string.find(name, "dust") ~= nil or string.find(name, "fog") ~= nil
-    or string.find(name, "mist") ~= nil
+    or string.find(name, "mist") ~= nil or string.find(name, "[ambience]", 1, true) ~= nil
 end
 
 function flipObjPos(pObj)

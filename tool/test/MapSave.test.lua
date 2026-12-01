@@ -1,4 +1,4 @@
--- Tests for withoutSavedPlace (mod/src/includes/computer/MapEngine.ttslua),
+-- Tests for withoutSavedPlace and isMapAmbience (mod/src/includes/computer/MapEngine.ttslua),
 -- run with standalone Lua: npm run test:lua
 --
 -- Save map writes a piece's place on top of its script. The old computer never
@@ -9,6 +9,8 @@
 local src = io.open("mod/src/includes/computer/MapEngine.ttslua"):read("a")
 local fn = assert(src:match("(function withoutSavedPlace.-\nend)\n"), "withoutSavedPlace not found")
 assert(load(fn))()
+local amb = assert(src:match("(function isMapAmbience.-\nend)\n"), "isMapAmbience not found")
+assert(load(amb))()
 
 local failures = 0
 local function test(name, f)
@@ -39,6 +41,17 @@ end)
 test("a line that only looks like a place is kept", function()
   local code = "local position = {x = 1}\nfunction f() position = {x = 2} end"
   assert(withoutSavedPlace(code) == code)
+end)
+
+local function named(n) return {getName = function() return n end} end
+
+test("a map's ambience: dust, fog, mist, or [Ambience] in the name", function()
+  assert(isMapAmbience(named("Dust Storm")))
+  assert(isMapAmbience(named("Aldhani Eye [Ambience]")))
+  assert(isMapAmbience(named("eye projector [ambience]")))
+  assert(not isMapAmbience(named("Ambience")))
+  assert(not isMapAmbience(named("Forest [Area Terrain]")))
+  assert(not isMapAmbience(named(nil)))
 end)
 
 if failures > 0 then os.exit(1) end
