@@ -192,7 +192,7 @@ local function clocksModel()
     shown = UI.getAttribute("floatingChessClockUI", "active") == "true"}
 end
 
--- TABLE AMBIENCE: a map's dust, fog or mist, shown or hidden.
+-- TABLE AMBIENCE: a map's dust, fog, mist and "[Ambience]" effects, shown or hidden.
 -- Applies the switch to what is on the battlefield. Hiding is not kept by
 -- TTS in a save: it is applied again after a load and after a map is loaded.
 function computerApplyAmbience()
@@ -201,6 +201,22 @@ function computerApplyAmbience()
   for _, obj in ipairs(battlefieldZone.getObjects()) do
     if isMapAmbience(obj) then
       obj.setInvisibleTo(game.tools.ambienceOff and all or {})
+      -- Hiding does not reach a projector (it paints other objects): switch it
+      -- off itself. Measured in game, 30/11/2026.
+      pcall(function()
+        for _, p in ipairs(obj.getComponentsInChildren("Projector") or {}) do
+          p.set("enabled", not game.tools.ambienceOff)
+        end
+      end)
+    elseif obj.getVar("isAMini") ~= true then
+      -- Effect plates attached to a map piece (Aldhani's forests and pools) are
+      -- drawn by a SkinnedMeshRenderer: an attached bundle is, the piece's own
+      -- mesh is not (measured 01/12/2026). Switch them with the rest.
+      pcall(function()
+        for _, r in ipairs(obj.getComponentsInChildren("SkinnedMeshRenderer") or {}) do
+          r.set("enabled", not game.tools.ambienceOff)
+        end
+      end)
     end
   end
 end
