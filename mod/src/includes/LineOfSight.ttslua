@@ -324,7 +324,7 @@ local function losIsTerrain(miniGuids, o)
   end
   -- Game aids, many of them asset bundles the mod spawns: tokens, rulers,
   -- templates, silhouettes, deployment and masking boundaries, the POI and
-  -- height guides, smoke, and a map's dust, fog or mist. Maps can build terrain from asset bundles too
+  -- height guides, smoke, a map's dust, fog or mist, and the table's leather. Maps can build terrain from asset bundles too
   -- (Alderaan's spires and landspeeders), so those are only skipped by name,
   -- or when unnamed.
   if string.find(name, "token") or string.find(name, "ruler")
@@ -333,7 +333,7 @@ local function losIsTerrain(miniGuids, o)
     or string.find(name, "boundary") or string.find(name, "maximum move")
     or string.find(name, "guide") or string.find(name, "smoke")
     or string.find(name, "dust") or string.find(name, "fog") or string.find(name, "mist")
-    or string.find(name, "[ambience]", 1, true) then
+    or string.find(name, "[ambience]", 1, true) or string.find(name, "table trim", 1, true) then
     return false
   end
   if o.name == "Custom_Assetbundle" and name == "" then

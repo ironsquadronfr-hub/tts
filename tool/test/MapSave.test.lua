@@ -1,4 +1,4 @@
--- Tests for withoutSavedPlace and isMapAmbience (mod/src/includes/computer/MapEngine.ttslua),
+-- Tests for withoutSavedPlace, isMapAmbience and isTableTrim (mod/src/includes/computer/MapEngine.ttslua),
 -- run with standalone Lua: npm run test:lua
 --
 -- Save map writes a piece's place on top of its script. The old computer never
@@ -11,6 +11,8 @@ local fn = assert(src:match("(function withoutSavedPlace.-\nend)\n"), "withoutSa
 assert(load(fn))()
 local amb = assert(src:match("(function isMapAmbience.-\nend)\n"), "isMapAmbience not found")
 assert(load(amb))()
+local trim = assert(src:match("(TABLE_TRIM_NAME = .-function isTableTrim.-\nend)\n"), "isTableTrim not found")
+assert(load(trim))()
 
 local failures = 0
 local function test(name, f)
@@ -52,6 +54,13 @@ test("a map's ambience: dust, fog, mist, or [Ambience] in the name", function()
   assert(not isMapAmbience(named("Ambience")))
   assert(not isMapAmbience(named("Forest [Area Terrain]")))
   assert(not isMapAmbience(named(nil)))
+end)
+
+test("the table's leather is not part of the map", function()
+  assert(isTableTrim(named("Table Trim [Leather]")))
+  assert(not isTableTrim(named("Table Trim")))
+  assert(not isTableTrim(named("TABLE")))
+  assert(not isTableTrim(nil))
 end)
 
 if failures > 0 then os.exit(1) end

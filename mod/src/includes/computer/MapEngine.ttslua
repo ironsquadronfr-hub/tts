@@ -72,6 +72,13 @@ function isMapAmbience(obj)
     or string.find(name, "mist") ~= nil or string.find(name, "[ambience]", 1, true) ~= nil
 end
 
+-- The leather laid over the table's blue strips (Tools, Table edges) belongs
+-- to the table, not to the map: a clear, a flip or a saved map leaves it be.
+TABLE_TRIM_NAME = "Table Trim [Leather]"
+function isTableTrim(obj)
+  return obj ~= nil and obj.getName() == TABLE_TRIM_NAME
+end
+
 function flipObjPos(pObj)
     local objPos = pObj.getPosition()
     local newPos = objPos
@@ -93,7 +100,7 @@ function flipMap()
     if #allObjs > 0 then
         for _, obj in ipairs(allObjs) do
             -- flip obj
-            if obj ~= battlefieldTable and not isMapAmbience(obj) then
+            if obj ~= battlefieldTable and not isMapAmbience(obj) and not isTableTrim(obj) then
                 flipObjPos(obj)
             end
         end
@@ -278,7 +285,7 @@ function clearMap()
         for _, object in ipairs(objectsInZone) do
             -- destroy object, but a piece pulled out of a cartridge by hand
             -- goes back into it: the cartridge must not lose it to a clear
-            if object ~= battlefieldTable and not returnMapPiece(object) then
+            if object ~= battlefieldTable and not isTableTrim(object) and not returnMapPiece(object) then
                 destroyObject(object)
             end
         end
@@ -391,10 +398,10 @@ function saveMap()
     logObj(zoneObjs)
 end
 
--- What a cartridge does not keep: the table itself, and the aids the mod lays
+-- What a cartridge does not keep: the table itself and its leather, and the aids the mod lays
 -- on it (POI guide, masks, deployment zones, the mission's POIs and tokens).
 local NOT_SAVED = {["TABLE"] = true, ["Poi Guide"] = true, ["Masking Boundary"] = true,
-    ["Deployment Boundary"] = true}
+    ["Deployment Boundary"] = true, [TABLE_TRIM_NAME] = true}
 
 local function keptInCartridge(obj)
     if NOT_SAVED[obj.getName()] then return false end

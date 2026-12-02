@@ -75,7 +75,7 @@ end
 local SCREEN_KEYS = {src = true, page = true, pickMap = true, masks = true, poiGuide = true, poiSnap = true,
   zoom = true, zoomGame = true, zoomClose = true, pick = true, pickSlot = true, pickPage = true,
   pickClose = true, zones = true, poiSpots = true, marker = true, rules = true, rulesDoc = true, rulesSend = true,
-  rulesClose = true, language = true, ambience = true, overlays = true, act = true, vp = true, vpSet = true, round = true,
+  rulesClose = true, language = true, ambience = true, tableEdges = true, overlays = true, act = true, vp = true, vpSet = true, round = true,
   mark = true, placeItem = true, cardArt = true, returnTokens = true, removeSuppression = true,
   decksSpawn = true, decksClose = true, clocks = true, clocksClose = true, clockSet = true, clocksShow = true,
   clocksPause = true}
@@ -143,7 +143,7 @@ local function render(state)
       marks = {Blue = {["1"] = true}, Red = {}}, markers = {Blue = "rebel", Red = "generic"},
       markerLabels = {generic = "Generic", rebel = "Rebel"}, undo = "Blue +1", zones = true, poiSpots = false,
       hasMission = true, blueSeat = state.blueSeat or "Blue"},
-    tools = {language = "en", ambienceOff = false, overlays = true,
+    tools = {language = "en", ambienceOff = false, tableEdges = state.round == 2 and "worn" or nil, overlays = true,
       rules = state.tab == "tools" and state.round == 2 and {doc = 1, docs = {"Core", "Errata"}, lecterns = {"empty", "x", "y"}} or nil},
     zoom = (state.tab == "game" and state.round == 3) and {image = CARD, landscape = true} or nil,
   }

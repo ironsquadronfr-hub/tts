@@ -25,7 +25,7 @@ COMPUTER_ASSETS = {
   "tab_map", "tab_mission", "tab_setup", "tab_game", "tab_tools",
   "ring_thin", "board", "check",
   "icon_files", "icon_fitness", "icon_books", "icon_calculator", "icon_weather", "icon_translate",
-  "icon_camera",
+  "icon_camera", "icon_table",
   "faction_empire", "faction_rebel", "faction_republic", "faction_separatist", "faction_mercenary",
 }
 
@@ -101,6 +101,7 @@ function onLoad(saved)
   Wait.time(function()
     pcall(computerRulesRefresh)
     pcall(computerApplyAmbience)
+    pcall(computerApplyTableEdges)
     if game.mission.final then pcall(computerRefreshSetup) end
   end, 3)
   if flow.tab == "map" then
@@ -294,7 +295,7 @@ local function flowKeyOf(id, mouse)
   local screenKeys = {src = true, page = true, masks = true, poiGuide = true, poiSnap = true,
     zoom = true, zoomGame = true, zoomClose = true, pick = true, pickSlot = true, pickPage = true, pickClose = true,
     zones = true, poiSpots = true, marker = true, rules = true, rulesDoc = true, rulesSend = true, rulesClose = true,
-    language = true, ambience = true, overlays = true, decksSpawn = true, decksClose = true,
+    language = true, ambience = true, tableEdges = true, overlays = true, decksSpawn = true, decksClose = true,
     clocks = true, clocksClose = true, clockSet = true, clocksShow = true, clocksPause = true}
   -- end-of-round tools: while the game runs
   if name == "returnTokens" or name == "removeSuppression" then return "undo" end

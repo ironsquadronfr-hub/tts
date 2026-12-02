@@ -1,6 +1,6 @@
 -- TOOLS on the computer screen: card decks, Debug objects, the rules
--- lecterns (document and language), table ambience, the table options and
--- card art. Part of the screen's script.
+-- lecterns (document and language), table ambience, table edges, the table
+-- options and card art. Part of the screen's script.
 
 -- Debug objects (moved from GAME_CONTROLLER.623b03): reloads every object on
 -- the battlefield and in the players' zones, removes rulers and movement
@@ -226,6 +226,53 @@ actions["ambience"] = function()
   computerApplyAmbience()
 end
 
+-- TABLE EDGES: what covers the table's blue glass strips, between the mat and
+-- where the minis are set out: the glass (the default), black leather, or the
+-- same leather after decades in a barn. Each leather is two locked objects this
+-- switch lays or takes away, so a table that keeps the glass loads nothing
+-- more (some 220 KB for the black leather, 750 KB for the worn one).
+TABLE_EDGES = {nil, "leather", "worn"}
+function computerApplyTableEdges()
+  if not (game and game.tools) then return end
+  -- Its constants live here: the screen's script is at Lua's 200 locals.
+  local assets = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/table/"
+  local file = ({leather = "leather_trim", worn = "leather_trim_worn"})[game.tools.tableEdges]
+  -- The strips run from the mat's edge (z 17.98) to the rim (24.45), 72 in
+  -- long, on the table's top (y 0.941): measured in game, 01/12/2026.
+  local z, y = 21.215, 0.941
+  local trims = {}
+  for _, obj in ipairs(getAllObjects()) do
+    if isTableTrim(obj) then trims[#trims + 1] = obj end
+  end
+  if file and #trims == 2 and trims[1].getCustomObject().mesh == assets .. file .. ".obj" then return end
+  for _, obj in ipairs(trims) do destroyObject(obj) end
+  if not file then return end
+  for _, side in ipairs({{z = z, rot = 0}, {z = -z, rot = 180}}) do
+    spawnObjectData({data = {
+      Name = "Custom_Model", Nickname = TABLE_TRIM_NAME, Locked = true,
+      Memo = '{"tool":"inert"}',
+      Transform = {posX = 8, posY = y, posZ = side.z, rotX = 0, rotY = side.rot, rotZ = 0,
+        scaleX = 1, scaleY = 1, scaleZ = 1},
+      ColorDiffuse = {r = 1, g = 1, b = 1},
+      CustomMesh = {MeshURL = assets .. file .. ".obj", DiffuseURL = assets .. file .. ".jpg",
+        NormalURL = assets .. file .. "_normal.jpg", ColliderURL = "", Convex = true,
+        MaterialIndex = 1, TypeIndex = 0, CastShadows = true,
+        CustomShader = {SpecularColor = {r = 1, g = 0.92, b = 0.82}, SpecularIntensity = 0.06,
+          SpecularSharpness = 4, FresnelStrength = 0.03}},
+    }, callback_function = function(obj) obj.interactable = false end})
+  end
+end
+
+-- Each press goes on to the next: glass, black leather, worn leather, glass.
+actions["tableEdges"] = function()
+  local n = 1
+  for i = 1, 3 do
+    if TABLE_EDGES[i] == game.tools.tableEdges then n = i % 3 + 1 end
+  end
+  game.tools.tableEdges = TABLE_EDGES[n]
+  computerApplyTableEdges()
+end
+
 -- TABLE OPTIONS: the extended overlays module's five changes, one switch each
 -- (includes/ExtendedOverlays, OVERLAY_OPTIONS).
 actions["overlays"] = function(name)
@@ -259,6 +306,7 @@ function computerToolsModel()
   return {
     language = game.tools.language,
     ambienceOff = game.tools.ambienceOff,
+    tableEdges = game.tools.tableEdges,
     overlayOptions = ok and type(options) == "table" and options or {},
     rules = view.rules and {doc = view.rules.doc, docs = docs, lecterns = lect} or nil,
     decks = view.decks,

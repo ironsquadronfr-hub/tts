@@ -1,6 +1,6 @@
 -- 5 TOOLS: the mockup 5-tools.
 --
--- model.tools = {language = "en"|"fr", ambienceOff, overlayOptions = {rangeHalf, tokenHalf,
+-- model.tools = {language = "en"|"fr", ambienceOff, tableEdges = nil|"leather"|"worn", overlayOptions = {rangeHalf, tokenHalf,
 --   bigCohesion, followCohesion, multiRange}, rules = nil | {doc, docs = {titles}, lecterns = {held}},
 --   decks = nil | {factions, units = {faction = n}, upgrades, commands, battle, total},
 --   clocks = nil | {Blue = seconds, Red = seconds, shown}}
@@ -136,6 +136,9 @@ function ComputerViews.tools(b, model)
       tooltip = "Sets the time on each player's chess clock, shows or hides the clocks, pauses them"}},
     {"icon_weather", "Table ambience", "Map dust, fog and effects: " .. (t.ambienceOff and "hidden" or "shown"), {new = true, id = "ambience", on = not t.ambienceOff,
       tooltip = "Shows or hides the dust, fog, mist and the other effects some maps bring (their names carry [Ambience])"}},
+    {"icon_table", "Table edges", "Strips by the mat: " .. (t.tableEdges == "worn" and "worn leather" or t.tableEdges and "black leather" or "blue glass"),
+      {new = true, id = "tableEdges", on = t.tableEdges ~= nil,
+      tooltip = "Covers the blue glass strips between the mat and the minis: black leather, then worn leather, then the glass again"}},
   }
   for i, ti in ipairs(tiles) do
     local x0 = 44 + ((i - 1) % cols) * (tw + gap)
