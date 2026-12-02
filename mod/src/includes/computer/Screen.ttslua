@@ -289,7 +289,7 @@ local function flowKeyOf(id, mouse)
     if n then return (n < (flow.round or 1)) and "round:-" or "round:+" end
     return mouse == "-2" and "round:-" or "round:+"
   end
-  if name == "mark" then return "undo" end -- live while the game runs
+  if name == "mark" then return flow.game == "started" and "undo" or nil end -- live while the game runs; before, a word why
   if name == "placeItem" then return "placeItem" end
   if name == "cardArt" then return "cardArt" end
   local screenKeys = {src = true, page = true, masks = true, poiGuide = true, poiSnap = true,

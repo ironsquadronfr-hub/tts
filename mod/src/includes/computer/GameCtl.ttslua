@@ -101,6 +101,10 @@ end
 
 -- A box of the Secondary's chart: marks it and scores it, or takes it back.
 actions["mark"] = function(arg, player)
+  if flow.game ~= "started" then
+    player.broadcast("Start the game first (SETUP, Start game): the boxes score VPs.", {1, 0.8, 0.4})
+    return
+  end
   local seat, row = arg:match("^(%a+):(%d+)$")
   row = tonumber(row)
   local f = game.mission.final

@@ -200,9 +200,10 @@ local function chartBoxes(b, model, g, x, y, h)
         b:rect(bx + 2, by + 2, bw - 4, bh - 4, role == "Blue" and "#4696FF46" or "#EB463C46")
         b:check(bx + bw / 2 + 4, by + bh / 2, math.min(bw, bh) * 0.6, SEAT_COLOR[role], 4)
       end
-      if started then
-        b:hit(bx, by, bw, bh, "mark:" .. seat .. ":" .. r, role .. " player: " .. row[3] .. " VP")
-      end
+      -- always a box, never the card's zoom under it: before the start the click says why
+      -- nothing is marked (Martin, 02/12/2026: the click zoomed the card instead)
+      b:hit(bx, by, bw, bh, "mark:" .. seat .. ":" .. r,
+        started and (role .. " player: " .. row[3] .. " VP") or "Start the game (SETUP) to mark this box")
     end
   end
 end
