@@ -121,10 +121,11 @@ def main(argv):
             if m.group(1) != '?v=' + v:
                 errors.append('replaced file named without its version v=%s: %s' % (v, text[max(0, m.start() - 60):m.end() + 2]))
     files = ({u[len(STORE):].split('?')[0] for u in ours} | set(mapping.values())) - {''}
-    # A prefix ending in "_" is a family of files whose names the code builds at
-    # play time (the computer screen's images: COMPUTER_ASSET_BASE ..
-    # "corner_fill_tl.png"): every file of the store with that prefix is checked.
-    for prefix in [n for n in files if n.endswith('_')]:
+    # A prefix ending in "_" or "/" is a family of files whose names the code
+    # builds at play time (the computer screen's images: COMPUTER_ASSET_BASE ..
+    # "corner_fill_tl.png"; the table's leather: "table/" .. "leather_trim.obj"):
+    # every file of the store with that prefix is checked.
+    for prefix in [n for n in files if n.endswith(('_', '/'))]:
         files.discard(prefix)
         family = [n for n in manifest if n.startswith(prefix)]
         if not family:
