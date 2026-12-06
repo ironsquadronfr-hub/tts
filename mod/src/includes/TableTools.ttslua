@@ -153,6 +153,24 @@ function tableToolRoll(obj, color)
   roller.call("rollDie", {color, dice})
 end
 
+-- The GUIDs of the dice a player has selected, or had selected a moment
+-- before a click emptied the selection. The surge keys of the dice trays
+-- ask for them (DieRoller, convertSurges).
+function selectedDiceGuids(color)
+  local dice = {}
+  for _, o in ipairs(Player[color].getSelectedObjects() or {}) do
+    if o.type == "Dice" then table.insert(dice, o) end
+  end
+  if #dice == 0 then
+    dice = justDeselectedDice(color) or {}
+  end
+  local guids = {}
+  for _, d in ipairs(dice) do
+    table.insert(guids, d.getGUID())
+  end
+  return guids
+end
+
 function tableToolClear(obj)
   local roller = dieRoller(obj)
   if roller == nil then
@@ -340,13 +358,19 @@ local EQUIP = {
       return
     end
     obj.interactable = false
-    -- The attack dice buttons stand turned 45 degrees on the console (a
-    -- diamond, like the attack dice icons): the button turns back so the
-    -- number stays upright.
-    local turn = dice.diamond and -45 or 0
+    if dice.diamond then
+      -- The attack dice buttons stand turned 45 degrees on the console (a
+      -- diamond, like the attack dice icons). The click zone turns with
+      -- them; the number (button 0, where the roller writes the count) is
+      -- a label alone, turned back so that it stays upright.
+      button(obj, "tableToolSpawnDice", nil, {label = "", width = 0, height = 0, font_size = 1100,
+        font_color = dice.font, alignment = 3, rotation = {0, -45, 0}})
+      button(obj, "tableToolSpawnDice", nil, {label = "", width = 1400, height = 1400,
+        color = {1, 1, 1, 0.01}, tooltip = dice.tooltip})
+      return
+    end
     button(obj, "tableToolSpawnDice", nil, {label = "", width = 1400, height = 1400, font_size = 1100,
-      color = {1, 1, 1, 0.01}, font_color = dice.font, tooltip = dice.tooltip, alignment = 3,
-      rotation = {0, turn, 0}})
+      color = {1, 1, 1, 0.01}, font_color = dice.font, tooltip = dice.tooltip, alignment = 3})
   end,
   roll = function(obj)
     obj.interactable = false

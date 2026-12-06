@@ -109,13 +109,18 @@ test("a spawn button gets the old button and calls its own roller", function()
   assert(b.pressed == 1, "no animation")
 end)
 
-test("attack dice buttons turn back from their diamond, defense ones stay square", function()
+test("attack dice buttons: the click zone turns with the diamond, the number stays upright", function()
   local a = fake("a", '{"tool":"spawnDice","side":"blue","dice":"RedAttack"}')
   local d = fake("d", '{"tool":"spawnDice","side":"blue","dice":"RedDefense"}')
   tableToolEquip(a)
   tableToolEquip(d)
-  assert(a.buttons[1].rotation[2] == -45, "attack: number not upright on the diamond")
-  assert(d.buttons[1].rotation[2] == 0, "defense: turned")
+  assert(#a.buttons == 2, "attack buttons: " .. #a.buttons)
+  local number, zone = a.buttons[1], a.buttons[2]
+  assert(number.rotation[2] == -45 and number.width == 0 and number.height == 0, "number: not an upright label")
+  assert(zone.rotation == nil and zone.width == 1400 and zone.tooltip == "Spawn Red Attack Dice", "zone: not on the diamond")
+  _G[zone.click_function](a, "Blue")
+  assert(calls[1].fn == "spawnRedAttackDice", "zone call")
+  assert(#d.buttons == 1 and d.buttons[1].rotation == nil, "defense: not one square button")
 end)
 
 test("roll passes the player's colour, clear passes nothing", function()
@@ -132,7 +137,8 @@ end)
 
 -- A die, as getSelectedObjects and onPlayerAction hand it over.
 local function die(name)
-  return {type = "Dice", name = name, isDestroyed = function() return false end}
+  return {type = "Dice", name = name, isDestroyed = function() return false end,
+    getGUID = function() return name end}
 end
 
 local function rollButton()
@@ -179,6 +185,18 @@ test("ROLL well after a deliberate deselect rolls every die", function()
   assert(#pending == 0, "still reading the selection")
 end)
 
+test("the surge keys get the selected dice, or those selected just before the click", function()
+  selections.Red = {die("a"), {type = "Card"}, die("b")}
+  local guids = selectedDiceGuids("Red")
+  assert(#guids == 2 and guids[1] == "a" and guids[2] == "b", "selected dice")
+  onPlayerAction(Player.Red, Player.Action.Select, selections.Red)
+  tick()
+  selections.Red = {} -- the click on the key emptied the selection
+  guids = selectedDiceGuids("Red")
+  assert(#guids == 2 and guids[1] == "a", "dice selected just before")
+  assert(#selectedDiceGuids("Red") == 0, "used once")
+end)
+
 test("only selecting or picking up dice starts reading the selection", function()
   onPlayerAction(Player.Red, Player.Action.Select, {{type = "Card"}})
   onPlayerAction(Player.Red, Player.Action.FlipOver, {die("a")})
@@ -186,10 +204,14 @@ test("only selecting or picking up dice starts reading the selection", function(
 end)
 
 test("equipping twice leaves one button", function()
-  local b = fake("b", '{"tool":"spawnDice","side":"red","dice":"BlackAttack"}')
+  local b = fake("b", '{"tool":"spawnDice","side":"red","dice":"WhiteDefense"}')
   tableToolEquip(b)
   tableToolEquip(b)
   assert(#b.buttons == 1, "buttons: " .. #b.buttons)
+  local a = fake("a", '{"tool":"spawnDice","side":"red","dice":"BlackAttack"}')
+  tableToolEquip(a)
+  tableToolEquip(a)
+  assert(#a.buttons == 2, "attack buttons: " .. #a.buttons)
 end)
 
 test("a page box calls the lectern with the same number, or says it is missing", function()

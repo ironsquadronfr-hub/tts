@@ -14,15 +14,15 @@ end
 
 -- The result counters, in button order (buttons 0-4) and in the tray's
 -- order, left to right: Crits, attack Surges, Hits, Blocks, defense Surges.
--- Each surge sits between the results it can turn into. dz nudges a counter
--- so that it stands centred with its icon (the surge icons are narrowed to
--- make room for the arrow keys).
+-- Each surge sits between the results it can turn into. Its icon stands
+-- against its left arrow key (narrowed to make room for the keys), and dz
+-- moves its counter into the room left on the icon's right.
 DIE_RESULTS = {
   {key = "crit",   tooltip = "Crits"},
-  {key = "oSurge", tooltip = "Surges (Attack)", dz = 0.024},
+  {key = "oSurge", tooltip = "Surges (Attack)", dz = 0.008},
   {key = "hit",    tooltip = "Hits"},
   {key = "block",  tooltip = "Blocks"},
-  {key = "dSurge", tooltip = "Surges (Defense)", dz = 0.013},
+  {key = "dSurge", tooltip = "Surges (Defense)", dz = -0.007},
 }
 DIE_RESULTS_Z = 1.62
 DIE_RESULTS_STEP = 0.88
@@ -71,21 +71,22 @@ function createEmptyDieValues()
       color = {1, 1, 1, 0.01},
       hover_color = {1, 1, 1, 0.15},
       press_color = {1, 1, 1, 0.35},
-      tooltip = "Turn a surge into a " .. key.to .. "\nRight-click: turn every surge",
+      tooltip = "Turn a surge into a " .. key.to .. "\nRight-click: turn every surge"
+        .. "\nDice selected: turn their surges",
     })
   end
 end
 
-function surgeKeyCrit(_, _, all)
-  convertSurges(SURGE_KEYS[1], all)
+function surgeKeyCrit(_, color, all)
+  convertSurges(SURGE_KEYS[1], all, color)
 end
 
-function surgeKeyHit(_, _, all)
-  convertSurges(SURGE_KEYS[2], all)
+function surgeKeyHit(_, color, all)
+  convertSurges(SURGE_KEYS[2], all, color)
 end
 
-function surgeKeyBlock(_, _, all)
-  convertSurges(SURGE_KEYS[3], all)
+function surgeKeyBlock(_, color, all)
+  convertSurges(SURGE_KEYS[3], all, color)
 end
 
 -- The result a die shows now ("crit", "oSurge", ...).
@@ -93,14 +94,40 @@ local function dieResult(die)
   return dieRollerInfo.dieValues[die.getVar("dieType")][die.getVar("dieColor")][die.getValue()]
 end
 
+-- The tray's dice that the player has selected (or had selected just before
+-- the click), or nil when none of them is.
+local function selectedTrayDice(color)
+  if color == nil or Player[color] == nil then
+    return nil
+  end
+  local chosen = {}
+  for _, guid in ipairs(Brain().call("selectedDiceGuids", color) or {}) do
+    chosen[guid] = true
+  end
+  local dice = {}
+  for _, die in ipairs(dieObjs) do
+    if die and chosen[die.getGUID()] then
+      table.insert(dice, die)
+    end
+  end
+  return #dice > 0 and dice or nil
+end
+
 -- Turns one surge die (or all of them) to the conversion's face, highlights
--- it, and reports the new totals.
-function convertSurges(conversion, all)
+-- it, and reports the new totals. When the player has selected dice of the
+-- tray, the key turns those that show the surge, and only them.
+function convertSurges(conversion, all, color)
   if isRolling or dieObjs == nil then
     return
   end
+  local dice = selectedTrayDice(color)
+  if dice then
+    all = true
+  else
+    dice = dieObjs
+  end
   local converted = 0
-  for _, die in ipairs(dieObjs) do
+  for _, die in ipairs(dice) do
     if die and dieResult(die) == conversion.surge then
       local faces = dieRollerInfo.dieValues[die.getVar("dieType")][die.getVar("dieColor")]
       for value, result in ipairs(faces) do
