@@ -1,5 +1,6 @@
 -- MISSION on the computer screen: reading the battle decks, the Standard
--- build (reveal, four modify turns), Recon, by hand, the side. The rules are
+-- build (reveal, four modify turns), Recon (the side, then the cards drawn),
+-- by hand, the side. The rules are
 -- includes/Mission.ttslua; this file keeps the game state of the build
 -- (game.mission, saved with the table) and its keys. Part of the screen's
 -- script (includes/computer/Screen.ttslua).
@@ -231,14 +232,11 @@ actions["blueIs"] = function(seat)
     m.engine = Mission:create({red = m.decks.Red, blue = m.decks.Blue, blueSeat = seat})
     engine = nil
     computerMissionEngine()
-  elseif flow.kind == "recon" then
-    m.engine = Mission:createRecon({pool = Deck:getBattleCardPool("skirmish"), blueSeat = seat})
-    engine = nil
-    computerMissionEngine()
-    -- drawn at random, hidden until the setup
-    syncCards(true)
   end
+  -- Recon: the cards are drawn once the blue player has chosen their side
+  -- (Recon rules, Setup 5 and 6), see chooseSide
   broadcastToAll(seat .. " seat is the blue player.", {0.8, 0.9, 1})
+  computerRedrawOverlays()
 end
 
 local function reveal(kind)
@@ -247,6 +245,7 @@ local function reveal(kind)
   syncCards(false)
   press(kind == "objective" and "revealObjective" or "revealSecondary")
   game.mission.history = {}
+  computerRedrawOverlays()
 end
 
 actions["revealObjective"] = function() reveal("objective") end
@@ -296,17 +295,26 @@ actions["act"] = function(action)
   table.insert(game.mission.history, who .. " " .. HISTORY_LABELS[action])
   press(computerActionKey(action))
   game.mission.blueSeat = flow.blueSeat
+  -- a new Objective, or a new blue player: the zones and spots follow
+  computerRedrawOverlays()
 end
 
 -- The side: the blue player keeps it or takes the other one (the map turns).
+-- Recon: then the blue player draws the Objective and the Secondary, and each
+-- player an Advantage, face up (Recon rules, Setup 5 and 6).
 local function chooseSide(flip)
   local m = game.mission
   if flip then
     flipMap()
   end
+  if flow.kind == "recon" and not m.engine then
+    m.engine = Mission:createRecon({pool = Deck:getBattleCardPool("skirmish"), blueSeat = flow.blueSeat})
+    engine = nil
+  end
   local e = computerMissionEngine()
   if e then
-    -- Recon cards were hidden until now
+    -- a Recon save of before 04/12/2026 drew its cards hidden, at the blue
+    -- player: shown now
     syncCards(false)
   end
   m.flipped = flip
@@ -321,7 +329,12 @@ local function chooseSide(flip)
     blueSeat = flow.blueSeat,
   }
   press(flip and "flipSide" or "keepSide")
+  -- the switches turned on while the mission was built stay on: SETUP and
+  -- GAME show the same zones and spots
+  local zones, poiSpots = game.setup.zones, game.setup.poiSpots
   computerSetupReset()
+  game.setup.zones, game.setup.poiSpots = zones, poiSpots
+  computerRedrawOverlays()
   broadcastToAll("Mission built. Objective: " .. tostring(m.final.objective) .. ". Secondary: " .. tostring(m.final.secondary)
     .. ". Blue Advantage: " .. tostring(m.final.advantage[flow.blueSeat]) .. ". Red Advantage: "
     .. tostring(m.final.advantage[Mission.otherSeat(flow.blueSeat)]) .. ".", {0.8, 0.9, 1})
@@ -397,6 +410,7 @@ function computerSetManualCard(name, seat, slotWanted)
   local wasEmpty = m.cards[slot] == nil
   setSlot(slot, {name = name, owner = seat})
   m.rejected = nil
+  if slot == "objective" then computerRedrawOverlays() end
   if wasEmpty then
     flow = ComputerFlow.report(flow, "cardDropped")
   end
@@ -485,6 +499,7 @@ end
 -- RESTART, ZOOM -----------------------------------------------------------------
 
 function computerMissionRestart()
+  computerClearOverlays()
   game.mission = computerNewMission()
   engine = nil
   view.picker = nil
@@ -594,5 +609,7 @@ function computerMissionModel(img)
     -- by role: the blue player's Advantage, wherever they sit
     summary = f and {objective = f.objective, secondary = f.secondary, advBlue = f.advantage[f.blueSeat],
       advRed = f.advantage[Mission.otherSeat(f.blueSeat)]},
+    -- the two switches of SETUP and GAME, live once an Objective is in sight
+    overlays = {on = computerOverlayMission() ~= nil, zones = game.setup.zones, poiSpots = game.setup.poiSpots},
   }
 end

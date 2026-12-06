@@ -27,6 +27,8 @@ COMPUTER_ASSETS = {
   "icon_files", "icon_fitness", "icon_books", "icon_calculator", "icon_weather", "icon_translate",
   "icon_camera", "icon_table",
   "faction_empire", "faction_rebel", "faction_republic", "faction_separatist", "faction_mercenary",
+  "card_mask_portrait", "card_mask_landscape",
+  "card_soft_tl", "card_soft_tr", "card_soft_br", "card_soft_bl",
 }
 
 -- The state of the table, saved with it.

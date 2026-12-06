@@ -100,18 +100,56 @@ function computerSetupReset()
   game.setup = computerNewSetup()
 end
 
+-- The mission the deployment zones and POI spots are drawn for: the one
+-- built, or while it is being built (MISSION), the Objective on the screen,
+-- so the players see its zones and spots while they decide. nil while no
+-- Objective is in sight.
+function computerOverlayMission()
+  local m = game.mission
+  local f = m.final
+  if f then
+    return {objective = f.objective, scenario = f.scenario, blueSeat = f.blueSeat}
+  end
+  local card = m.cards and m.cards.objective
+  if not card or card.hidden or not card.name then return nil end
+  return {objective = card.name, scenario = m.scenario or "standard", blueSeat = m.blueSeat or "Blue"}
+end
+
 -- The engine's view of the mission (as the setup mounts' was).
 local function prepareEngine()
-  local f = game.mission.final
-  _G.selectedScenario = f.scenario
+  local o = computerOverlayMission()
+  _G.selectedScenario = o.scenario
   overlay = {
-    name = f.objective,
-    scenario = f.scenario,
-    mirror = f.blueSeat == "Red",
-    isRecon = Deck:_scenarioKey(f.scenario) == "skirmish",
+    name = o.objective,
+    scenario = o.scenario,
+    mirror = o.blueSeat == "Red",
+    isRecon = Deck:_scenarioKey(o.scenario) == "skirmish",
     deploy = game.setup.zones,
     poi = game.setup.poiSpots,
   }
+end
+
+-- Draws again what the two switches show, for the mission as it is now: on
+-- MISSION the Objective or the blue player changes, and the zones and spots
+-- follow. With no Objective in sight, whatever was drawn goes.
+function computerRedrawOverlays()
+  if not game.setup.zones and not game.setup.poiSpots then return end
+  if not computerOverlayMission() then
+    clearDeploymentBoundary()
+    if overlay then showPoiOverlay(false) end
+    return
+  end
+  prepareEngine()
+  showDeploymentZones()
+  showPoiOverlay(game.setup.poiSpots)
+end
+
+-- Turns both switches off and takes away what they drew (a mission
+-- restarted).
+function computerClearOverlays()
+  clearDeploymentBoundary()
+  if overlay then showPoiOverlay(false) end
+  game.setup.zones, game.setup.poiSpots = false, false
 end
 
 -- An Advantage: its card, face up, with its tokens on it (named after the
@@ -258,7 +296,7 @@ actions["do"] = (function(previous)
       end
       for _, poi in ipairs(getObjectsWithTag(COMPUTER_MISSION_POI_TAG)) do destroyObject(poi) end
       clearDeploymentBoundary()
-      if game.mission.final then
+      if computerOverlayMission() then
         prepareEngine()
         showPoiOverlay(false)
       end
@@ -269,10 +307,10 @@ actions["do"] = (function(previous)
   end
 end)(actions["do"])
 
--- The two switches, on SETUP and GAME: the deployment zones and the
--- mission's POI spots.
+-- The two switches, on MISSION (once an Objective is in sight), SETUP and
+-- GAME: the deployment zones and the mission's POI spots.
 actions["zones"] = function()
-  if not game.mission.final then return end
+  if not computerOverlayMission() then return end
   game.setup.zones = not game.setup.zones
   prepareEngine()
   showDeploymentZones()
@@ -280,7 +318,7 @@ actions["zones"] = function()
 end
 
 actions["poiSpots"] = function()
-  if not game.mission.final then return end
+  if not computerOverlayMission() then return end
   game.setup.poiSpots = not game.setup.poiSpots
   prepareEngine()
   showPoiOverlay(game.setup.poiSpots)

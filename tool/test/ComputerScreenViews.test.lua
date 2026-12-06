@@ -128,6 +128,7 @@ local function missionModel(state)
       {id = "pass", label = "Pass"}},
     picker = state.mission == "cards" and {slot = "objective", items = {"A", "B"}, page = 1} or nil,
     summary = {objective = "Close the Pocket", secondary = "Sweep and Clear", advBlue = "X", advRed = "Y"},
+    overlays = {on = cards.objective ~= nil, zones = true, poiSpots = false},
   }
 end
 
@@ -248,6 +249,38 @@ test("MISSION: five cards stack in a slot, each title underneath a key to see it
     end
   end
   assert(found, "a modify state was drawn")
+end)
+
+test("MISSION: the zones and POI switches are live once an Objective is on the screen, not before", function()
+  local before, after = false, false
+  for _, s in ipairs(STATES) do
+    if s.tab == "mission" and not s.confirm then
+      local ids = {}
+      for _, id in ipairs(hits(render(s))) do ids[id] = true end
+      if s.mission == "none" then
+        assert(not ids.zones and not ids.poiSpots, "no Objective yet: the switches are dim")
+        before = true
+      elseif s.mission == "modify" then
+        assert(ids.zones and ids.poiSpots, "an Objective on the screen: both switches")
+        after = true
+      end
+    end
+  end
+  assert(before and after, "both cases were drawn")
+end)
+
+test("every card shown is inside a rounded mask", function()
+  local found = false
+  for _, s in ipairs(STATES) do
+    if (s.tab == "mission" and s.mission == "modify") or (s.tab == "game" and s.round == 3) then
+      local xml = render(s)
+      local images = select(2, xml:gsub('image="' .. CARD:gsub("%p", "%%%0") .. '"', ""))
+      local masked = select(2, xml:gsub('<Mask [^>]-image="card_mask_%a+"[^>]->%s*<Image image="' .. CARD:gsub("%p", "%%%0") .. '"', ""))
+      assert(images > 0 and masked == images, masked .. " masked for " .. images .. " cards")
+      found = true
+    end
+  end
+  assert(found, "cards were drawn")
 end)
 
 test("text is escaped", function()

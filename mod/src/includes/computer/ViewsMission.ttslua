@@ -11,6 +11,7 @@
 --   deckType = "Standard" (by hand),
 --   picker = nil | {kind, items = {names}, page},
 --   summary = {objective, secondary, advBlue, advRed} names when built,
+--   overlays = {on = an Objective in sight, zones, poiSpots}: the switches,
 -- }
 
 require('!/computer/Views')
@@ -38,6 +39,32 @@ function ComputerViews.cardLabel(b, x, y, w, label, color)
   b:rect(x, y - 9, w, 2, color)
 end
 
+-- A card shows with rounded corners, as the cards on the table do: the XML
+-- UI cannot round an image, but a <Mask> shows its children only through its
+-- image (measured in TTS, 04/12/2026; the TTS docs do not list it). The mask
+-- is a white card with corners rounded to 5 % of its short side, one upright
+-- and one lying (Mod TTS SWL/ecran-assets/fabriquer_masques_cartes.py).
+-- The card's own art is drawn a little larger than the mask: its printed
+-- corners, white behind, and a white rim on some cards fall outside. The
+-- mask cuts to the pixel, so four soft corners inside it, the colour of the
+-- background, smooth the steps of the curve.
+COMPUTER_CARD_CORNER = 0.05
+COMPUTER_CARD_BLEED = 1.02
+
+-- n x the bleed, a whole number of pixels
+local function bleed(n) return math.floor(n * COMPUTER_CARD_BLEED + 0.5) end
+
+local function masked(b, x, y, w, h, mask, inner)
+  local r = math.floor(COMPUTER_CARD_CORNER * math.min(w, h) + 0.5)
+  local soft = ""
+  for _, c in ipairs({{"tl", "UpperLeft"}, {"tr", "UpperRight"}, {"br", "LowerRight"}, {"bl", "LowerLeft"}}) do
+    soft = soft .. string.format('<Image image="card_soft_%s" rectAlignment="%s" width="%d" height="%d" color="%s" raycastTarget="false" />',
+      c[1], c[2], r, r, C.bg)
+  end
+  b:add('<Mask ' .. ComputerXml.at(x, y, w, h) .. ' image="' .. mask
+    .. '" showMaskGraphic="false" raycastTarget="false">' .. inner .. soft .. '</Mask>')
+end
+
 -- A card image in a box of height h, portrait; landscape = an Objective map
 -- (a portrait image turned a quarter). Returns its width.
 function ComputerViews.card(b, x, y, h, image, opts)
@@ -46,18 +73,23 @@ function ComputerViews.card(b, x, y, h, image, opts)
     local w = math.floor(h / COMPUTER_CARD_RATIO + 0.5)
     if opts.native then
       -- an image already landscape
-      b:image(x, y, w, h, image, "#FFFFFF", 'preserveAspect="true"')
+      masked(b, x, y, w, h, "card_mask_landscape", string.format(
+        '<Image image="%s" width="%d" height="%d" preserveAspect="true" raycastTarget="false" />', image,
+        bleed(w), bleed(h)))
     else
       -- a portrait image of a landscape card, turned a quarter (the way
       -- Martin checked it on the prototype, 29/11/2026)
-      b:add(string.format('<Panel %s raycastTarget="false"><Image image="%s" width="%d" height="%d" rotation="0 0 -90" preserveAspect="true" raycastTarget="false" /></Panel>',
-        ComputerXml.at(x, y, w, h), image, h, w))
+      masked(b, x, y, w, h, "card_mask_landscape", string.format(
+        '<Image image="%s" width="%d" height="%d" rotation="0 0 -90" preserveAspect="true" raycastTarget="false" />', image,
+        bleed(h), bleed(w)))
     end
     if opts.id then b:hit(x, y, w, h, opts.id, opts.tooltip) end
     return w
   end
   local w = math.floor(h * COMPUTER_CARD_RATIO + 0.5)
-  b:image(x, y, w, h, image, "#FFFFFF", 'preserveAspect="true"')
+  masked(b, x, y, w, h, "card_mask_portrait", string.format(
+    '<Image image="%s" width="%d" height="%d" preserveAspect="true" raycastTarget="false" />', image,
+    bleed(w), bleed(h)))
   if opts.id then b:hit(x, y, w, h, opts.id, opts.tooltip) end
   return w
 end
@@ -96,7 +128,7 @@ end
 local STEPS = {
   standard = {names = {"Battle decks", "Blue player", "Reveal", "Modify", "Side"},
     index = {none = 0, reading = 0, decksError = 0, blue = 1, reveal = 2, modify = 3, side = 4, done = 5}},
-  recon = {names = {"Recon pool", "Blue player", "Side"},
+  recon = {names = {"Recon pool", "Blue player", "Side, then draw"},
     index = {none = 0, reading = 0, decksError = 0, blue = 1, side = 2, done = 3}},
   manual = {names = {"Cards", "Blue player", "Side"},
     index = {cards = 0, blue = 1, side = 2, done = 3}},
@@ -295,6 +327,9 @@ local function stepPanel(b, model, m)
     b:text(x + 24, CY - 16, w - 48, 44, "BLUE PLAYER  (" .. seat:lower() .. " seat)", 30, C.blue, "MiddleLeft")
     b:text(x + 24, CY + 40, w - 48, 36, "Choose your table edge.", 26, C.white, "MiddleLeft")
     b:text(x + 24, CY + 76, w - 48, 34, "Players keep their seats: the other side flips the map.", 20, C.grey, "MiddleLeft")
+    if f.kind == "recon" then
+      b:text(x + 24, CY + 290, w - 48, 100, "Then the Objective and the Secondary are drawn at random, and each player's Advantage (Recon rules).", 20, C.grey, "UpperLeft")
+    end
     keys(CY + 130, {{id = "keepSide", label = "Keep this side"}, {id = "flipSide", label = "Take the other side (flip map)"}}, 76)
   elseif f.mission == "done" then
     b:frame(x, CY - 30, w, 440, {line = C.green, width = 3, c = 18})
@@ -393,6 +428,13 @@ function ComputerViews.mission(b, model)
   end
   local restart = live(model, "restartMission")
   b:key(1280, 680, W - 44 - 1280, 60, "Restart the mission\226\128\166", {dim = not restart, id = restart and "restartMission" or nil})
+  -- the zones and POI spots of the Objective on the screen, while the players
+  -- decide (the same switches as SETUP and GAME)
+  local o = m.overlays or {}
+  b:key(1280, 768, W - 44 - 1280, 60, "Deployment zones", {state = o.zones and "ON" or "OFF", on = o.on and o.zones, size = 24,
+    dim = not o.on, id = o.on and "zones" or nil, tooltip = "Show or hide the Objective's deployment zones on the battlefield"})
+  b:key(1280, 846, W - 44 - 1280, 60, "POI spots", {state = o.poiSpots and "ON" or "OFF", on = o.on and o.poiSpots, size = 24,
+    dim = not o.on, id = o.on and "poiSpots" or nil, tooltip = "Show or hide the spots of the Objective's POIs on the battlefield"})
   ComputerViews.nextOrBack(b, model, 1280, H - 140, W - 44 - 1280, 64,
     f.mission == "done" and "NEXT:  SETUP  \226\128\186" or "NEXT:  SETUP  \226\128\186  (after the side)")
   picker(b, model, m)
