@@ -490,6 +490,14 @@ function loadMap()
     end
 end
 
+-- A map's notecard (Scarif Landing's notes) is the one piece its map file
+-- leaves unlocked: placed, it fell through the battlefield, and TTS put it
+-- back 55 units above the table (measured 05/12/2026). Locked like the
+-- terrain, it stays where the map puts it.
+function lockNote(paObj)
+    if paObj.type == "Notecard" then paObj.setLock(true) end
+end
+
 function placeTerrain(paObj, savedTransform)
     local spawnPos = paObj.getTable("position")
     local spawnRot = paObj.getTable("rotation")
@@ -503,6 +511,7 @@ function placeTerrain(paObj, savedTransform)
         -- No script to clear on such a piece: place it and stop there.
         paObj.setPosition({t.posX, t.posY, t.posZ})
         paObj.setRotation({t.rotX or 0, t.rotY or 0, t.rotZ or 0})
+        lockNote(paObj)
         return
       end
     end
@@ -515,6 +524,7 @@ function placeTerrain(paObj, savedTransform)
     end
     paObj.setPosition(spawnPos)
     paObj.setRotation(spawnRot)
+    lockNote(paObj)
 
     if paObj.getVar("scripted") ~= true then
         paObj.setLuaScript("")
