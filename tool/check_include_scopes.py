@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks the `do ... end` blocks that src/lib/scope-includes.ts puts around
-every top-level include of a compiled script.
+every include of a compiled script (nested ones in their parent's block).
 
 Each script must compile with luac (which also enforces the 200-local cap).
 And no code may read, as a global, a name that an EARLIER include declares
@@ -52,18 +52,19 @@ def scripts(save):
 
 
 def blocks_of(lines):
-    """[(name, open_line, close_line)], 1-based, in order."""
-    out, current = [], None
+    """[(name, open_line, close_line)], 1-based, ordered by their opening.
+    Blocks nest: a file that requires another holds the other's block."""
+    out, stack = [], []
     for n, text in enumerate(lines, 1):
         m = SCOPE_OPEN.match(text)
         if m:
-            current = (m.group(1), n)
+            stack.append(len(out))
+            out.append([m.group(1), n, None])
             continue
         m = SCOPE_CLOSE.match(text)
-        if m and current and m.group(1) == current[0]:
-            out.append((current[0], current[1], n))
-            current = None
-    return out
+        if m and stack and out[stack[-1]][0] == m.group(1):
+            out[stack.pop()][2] = n
+    return [tuple(b) for b in out if b[2] is not None]
 
 
 def listing(luac, script):
@@ -129,10 +130,12 @@ def check(label, script, luac):
         return main_pc_line.get(pc, 0)
 
     def block_index(line):
+        """The innermost block holding the line."""
+        found = None
         for i, (_, start, end) in enumerate(blocks):
-            if start <= line <= end:
-                return i
-        return None
+            if start <= line <= end and (found is None or start >= blocks[found][1]):
+                found = i
+        return found
 
     # File-level locals: declared in a block and alive until its `end`.
     file_locals = {}  # name -> [block index]
@@ -145,17 +148,12 @@ def check(label, script, luac):
         if end > last_pc or line_at(end) >= blocks[i][2]:
             file_locals.setdefault(name, []).append(i)
 
+    # A read of a name that a block, closed above the read, held as a local:
+    # without the blocks that read reached the local; now it reads a global.
     problems = []
     for line, name in env_reads:
-        if name not in file_locals:
-            continue
-        here = block_index(line)
-        after_line = here if here is not None else len(blocks)
-        if here is None:
-            # Code outside every block: it comes after the blocks that closed above it.
-            after_line = sum(1 for _, _, end in blocks if end < line)
-        for i in file_locals[name]:
-            if i < after_line:
+        for i in file_locals.get(name, []):
+            if blocks[i][2] < line:
                 problems.append('%s: line %d reads global "%s", a file-level local of %s'
                                 % (label, line, name, blocks[i][0]))
     return problems

@@ -42,7 +42,9 @@ local function countImports(delta)
 end
 require('!/data/FlyingStand')
 
-local function initListSpawner(params)
+-- Global: data/ListBuilderNew calls it (each included file has its own
+-- do ... end block, so a local would not reach it).
+function initListSpawner(params)
   local deck = params.deck
   local shelf = params.shelf
   local globals = params.globals

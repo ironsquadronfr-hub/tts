@@ -1,7 +1,7 @@
 import { ObjectState, SaveState } from '@matanlurey/tts-save-files';
 
 /**
- * Wraps every top-level `#include` of a compiled script in its own
+ * Wraps every `#include` of a compiled script, nested ones too, in its own
  * `do ... end` block.
  *
  * Why: the expander pastes each included file inline, one after the other,
@@ -20,8 +20,13 @@ import { ObjectState, SaveState } from '@matanlurey/tts-save-files';
  *
  * The added lines sit between the two `----#include` markers, so extracting
  * a save drops them along with the included source: the round trip is clean.
- * Nested includes (a file that itself requires another) stay inside their
- * parent's block, as before.
+ *
+ * Nested includes (a file that itself requires another) get their own block
+ * inside their parent's (since 04/12/2026): before, a script made of one
+ * top-level include (the computer screen: Screen and the twenty files it
+ * requires) still piled every file's locals into one block, 245 of them.
+ * The parent's locals declared before the require stay visible inside the
+ * child's block, as before; only the child's own locals end with it.
  */
 
 const MARKER = /^----#include\s+(\S+)/;
@@ -39,16 +44,12 @@ export function scopeIncludes(script: string): string {
     const name = match[1];
     if (stack.length && stack[stack.length - 1] === name) {
       stack.pop();
-      if (stack.length === 0) {
-        output.push(`end -- scope: ${name}`);
-      }
+      output.push(`end -- scope: ${name}`);
       output.push(line);
     } else {
       stack.push(name);
       output.push(line);
-      if (stack.length === 1) {
-        output.push(`do -- scope: ${name}`);
-      }
+      output.push(`do -- scope: ${name}`);
     }
   }
   if (stack.length) {
