@@ -201,12 +201,20 @@ local function chooserHalf(id, image, tagline, label)
   </Panel>]]
 end
 
+-- TTS 2.0 asks for network access through a small "Network access" button
+-- at the bottom left of the screen, drawn under the mods' screen UI: the
+-- chooser leaves a band free at the bottom so that the button shows and
+-- takes clicks, and says where it is.
 CHOOSER_XML = [[
-<Panel id="loaderChooser" width="100%" height="100%" color="#090D23">
-  <HorizontalLayout childForceExpandWidth="true" childForceExpandHeight="true" spacing="0">
+<Panel id="loaderChooser" width="100%" height="100%" color="#00000000" raycastTarget="false">
+  <HorizontalLayout childForceExpandWidth="true" childForceExpandHeight="true" spacing="0" padding="0 0 0 72">
 ]] .. chooserHalf('loaderStable', 'loaderChoiceStable', 'Recommended  ·  tested by the community', 'LOAD STABLE')
    .. chooserHalf('loaderBeta', 'loaderChoiceBeta', 'New features  ·  help us test them', 'LOAD BETA') .. [[
   </HorizontalLayout>
+  <Panel id="loaderNetworkHintBack" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 18" width="1040" height="38"
+    color="#090D23E6" />
+  <Text id="loaderNetworkHint" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 22" width="1100" height="30"
+    fontSize="16" color="#C9D2E0">Nothing happens? Click "Network access" at the bottom left of your screen and allow this mod.</Text>
   <Text id="loaderWaiting" active="false" raycastTarget="false" rectAlignment="UpperCenter" offsetXY="0 -28" width="900" height="30"
     fontSize="16" color="#C9D2E0">The host is choosing the mod version</Text>
 </Panel>
