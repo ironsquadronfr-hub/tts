@@ -709,26 +709,13 @@ function moveUnit(isDeploy)
     if isDeploy ~= true then
         --max movement ring projector
         if maxMoveTemplateBundleToSpawn ~= nil then
-            maxMoveTemplate = spawnObject({
-                type = "Custom_AssetBundle",
-                position = {basePos.x, basePos.y + 20, basePos.z},
-                -- The yaw comes from baseRot.y, the unit's facing. It used
-                -- to be basePos.y, its HEIGHT above the table: the projector
-                -- always sat at about 1 degree in world space and never
-                -- followed the vehicle. Invisible while the footprint is a
-                -- disc, wrong as soon as it is not.
-                rotation = {0, baseRot.y, 0},
-                scale = {0,0,0} -- 0 scale will hide TTS default box and won't impact projector
-            })
-
-            maxMoveTemplate.setCustomObject({
-                type = 0,
-                assetbundle = maxMoveTemplateBundleToSpawn
-            })
-
-            maxMoveTemplate.setLock(true)
-            maxMoveTemplate.use_gravity = false
-            maxMoveTemplate.setName("Maximum Move")
+            -- The yaw comes from baseRot.y, the unit's facing. It used to be
+            -- basePos.y, its HEIGHT above the table: the projector always sat
+            -- at about 1 degree in world space and never followed the
+            -- vehicle. Invisible while the footprint is a disc, wrong as soon
+            -- as it is not.
+            maxMoveTemplate = spawnProjector("Maximum Move", maxMoveTemplateBundleToSpawn,
+                {basePos.x, basePos.y + 20, basePos.z}, baseRot.y)
         end
     end
     ------------------------------------------- SPAWN BUTTON -------------------------------------------
@@ -859,20 +846,9 @@ local function standHeading(obj)
     return math.deg(math.atan2(FRONT * f.x, FRONT * f.z))
 end
 
--- A projector round the start (scale 0 hides TTS's default box, not the
--- projector), locked, without gravity.
+-- A projector round the start (see !/Projector).
 local function projectorAt(p, heading, bundle, name)
-    local obj = spawnObject({
-        type = "Custom_AssetBundle",
-        position = {p.x, p.y + 20, p.z},
-        rotation = {0, heading, 0},
-        scale = {0, 0, 0},
-    })
-    obj.setCustomObject({type = 0, assetbundle = bundle})
-    obj.setLock(true)
-    obj.use_gravity = false
-    obj.setName(name)
-    return obj
+    return spawnProjector(name, bundle, {p.x, p.y + 20, p.z}, heading)
 end
 
 function moveFlier()

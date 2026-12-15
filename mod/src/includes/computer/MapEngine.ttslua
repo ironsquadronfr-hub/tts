@@ -1,3 +1,4 @@
+require('!/Projector')
 -- The map engine of the computer: featured map lists, download, repair of
 -- dead links, unpacking, spawning piece by piece, the data cartridge, masks
 -- and the POI guide. Moved as it was from GAME_CONTROLLER.623b03 (29/11/2026);
@@ -1422,21 +1423,9 @@ function clearMasks()
 end
 
 function placeMask(x, z)
-    local projector = spawnObject({
-        type        = "Custom_AssetBundle",
-        position    = {
-          x,
-          75,
-          z,
-        },
-        scale       = {0, 0, 0},
-      })
-      local asset = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/projector_masking_3x3_metal_v2.unity3d"
-      projector.setName("Masking Boundary")
-      projector.setLock(true)
-      projector.setCustomObject({
-        assetbundle = asset,
-      })
+    spawnProjector("Masking Boundary",
+        "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/projector_masking_3x3_metal_v2.unity3d",
+        {x, 75, z})
 end
 
 function togglePoiGuide()

@@ -5,6 +5,7 @@ require('!/generated/cards')
 require('!/UI')
 require('!/LegionHelper')
 require('!/RangeRulers')
+require('!/Projector')
 require('!/Cohesion')
 require('!/LineOfSight')
 require('!/Brain')
@@ -43,7 +44,8 @@ end
 -- battlefield: the POI snap points follow it. A ruler spawned by a token's
 -- script is taken over here (see !/Followers), a pasted mini without a
 -- script is registered for its collisions (see !/MiniUpright), and a table
--- tool gets its button (see !/TableTools).
+-- tool gets its button (see !/TableTools), a projector loses the collider
+-- TTS 2.0 gives its box (see !/Projector).
 function onObjectSpawn(obj)
   refreshPoiSnapForMap(obj)
   disinfectSpawnedObject(obj)
@@ -52,6 +54,7 @@ function onObjectSpawn(obj)
   followersAdd(obj)
   miniUprightWatch(obj)
   tableToolEquip(obj)
+  projectorIntangible(obj)
 end
 
 -- Suppression and wound tokens add up when stacked (see !/TokenCounters).
@@ -102,6 +105,7 @@ function onload(saveData)
     disinfectTable()
     counterTokensInit()
     miniUprightInit()
+    for _, obj in ipairs(getObjects()) do projectorIntangible(obj) end
 
     VERSION = "v5.0.0-beta"
 

@@ -1,3 +1,4 @@
+require('!/Projector')
 -- The setup engine of the computer: mission tokens, deployment zones, POIs
 -- on the map's spots. Moved as it was from SETUP_CONTROLLER.1cb552 (29/11/2026)
 -- with its card mounts gone: the cards are known by name (game.mission.final).
@@ -245,17 +246,7 @@ local deployRotations = {}
   deployRotations.bcc = 0
 
 local function spawnDeploymentProjector(asset, pos, rotation)
-  local projector = spawnObject({
-    type        = "Custom_AssetBundle",
-    position    = pos,
-    scale       = {0, 0, 0},
-    rotation    = {0, rotation, 0}
-  })
-  projector.setName("Deployment Boundary")
-  projector.setLock(true)
-  projector.setCustomObject({
-    assetbundle = asset,
-  })
+  spawnProjector("Deployment Boundary", asset, pos, rotation)
 end
 
 -- matrix is a grid of 6-inch cells, 12 across and 6 deep, where each cell is

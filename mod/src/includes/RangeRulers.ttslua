@@ -50,33 +50,17 @@ end
 -- =============================================================================
 
 require('!/data/RangeRulerLinks')
+require('!/Projector')
 
 -- A projector that stays 20in above `target`, without a script of its own:
 -- the brain moves it (see !/Followers), because a scripted object costs
--- 30-45 ms more to appear. The spawn data carries the memo, so the brain
--- hears it in onObjectSpawn even when a token's script spawned it. Scale 0
--- hides the TTS placeholder box without touching the projector. kill: the
--- projector goes when its target does, as the old ruler script did.
+-- 30-45 ms more to appear. The memo carries the target, so the brain hears it
+-- in onObjectSpawn even when a token's script spawned it. kill: the projector
+-- goes when its target does, as the old ruler script did.
 function spawnFollowingProjector(name, bundle, target, kill)
   local p = target.getPosition()
-  local obj = spawnObjectData({data = {
-    Name = "Custom_Assetbundle",
-    Nickname = name,
-    Locked = true,
-    Memo = JSON.encode({follows = target.getGUID(), kill = kill or nil}),
-    Rigidbody = {UseGravity = false},
-    Transform = {
-      posX = p.x, posY = p.y + 20, posZ = p.z,
-      rotX = 0, rotY = target.getRotation().y, rotZ = 0,
-      scaleX = 0, scaleY = 0, scaleZ = 0,
-    },
-    CustomAssetbundle = {
-      AssetbundleURL = bundle,
-      AssetbundleSecondaryURL = "",
-      MaterialIndex = 0,
-      TypeIndex = 0,
-    },
-  }})
+  local obj = spawnProjector(name, bundle, {p.x, p.y + 20, p.z},
+    target.getRotation().y, {follows = target.getGUID(), kill = kill or nil})
   -- Defined in the brain only: there it takes the projector over at once.
   if followersAdd ~= nil then
     followersAdd(obj)

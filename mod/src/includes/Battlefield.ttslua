@@ -1,5 +1,6 @@
 require('!/data/PoiLayout')
 require('!/Brain')
+require('!/Projector')
 
 -- Battlefield geometry helpers and POI snap points. Bundled into Global.
 
@@ -177,16 +178,7 @@ local POI_GUIDE_RECON = "https://raw.githubusercontent.com/ironsquadronfr-hub/sw
 local POI_GUIDE_SPOT = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/poi_spot_v1.unity3d"
 
 local function _showPoiGuide(asset, pos)
-  local projector = spawnObject({
-    type     = "Custom_AssetBundle",
-    position = pos or {8, 30, 0},
-    scale    = {0, 0, 0},
-  })
-  projector.setName("Poi Guide")
-  projector.setLock(true)
-  projector.setCustomObject({
-    assetbundle = asset,
-  })
+  spawnProjector("Poi Guide", asset, pos or {8, 30, 0})
 end
 
 local function _hidePoiGuide(guides)

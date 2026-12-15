@@ -1,0 +1,48 @@
+-- A projector: an AssetBundle created with its bundle in one go (spawnObject
+-- then setCustomObject built a default box first, then rebuilt the object),
+-- locked and without gravity.
+--
+-- Scale 1: under TTS 2.0 a projector is a box drawn from the depth buffer, and
+-- scale 0 flattens it to nothing. The old Projector component ignored scale,
+-- which is why the mod used 0 to hide TTS's placeholder box.
+--
+-- pos: {x, y, z} or a Vector. yaw: degrees, 0 when nil. memo: a table, kept
+-- JSON-encoded in the object's memo, or nil.
+function spawnProjector(name, bundle, pos, yaw, memo)
+  return spawnObjectData({data = {
+    Name = "Custom_Assetbundle",
+    Nickname = name,
+    Locked = true,
+    Tags = {"Projector"},
+    Memo = memo and JSON.encode(memo) or nil,
+    Rigidbody = {UseGravity = false},
+    Transform = {
+      posX = pos.x or pos[1], posY = pos.y or pos[2], posZ = pos.z or pos[3],
+      rotX = 0, rotY = yaw or 0, rotZ = 0,
+      scaleX = 1, scaleY = 1, scaleZ = 1,
+    },
+    CustomAssetbundle = {
+      AssetbundleURL = bundle,
+      AssetbundleSecondaryURL = "",
+      MaterialIndex = 0,
+      TypeIndex = 0,
+    },
+  }})
+end
+
+-- The bundle carries no collider, so TTS 2.0 gives the box one of its own:
+-- a locked block some 75 inches tall that throws minis onto its roof and
+-- catches clicks. Switched off once the bundle is mounted (a child appears),
+-- from the Global's onObjectSpawn and, for projectors kept in a save, its
+-- onload. Gives up after 30 s if the bundle never arrives.
+function projectorIntangible(obj)
+  if not obj.hasTag("Projector") then return end
+  Wait.condition(function()
+    if obj.isDestroyed() then return end
+    for _, ch in ipairs(obj.getChildren()) do
+      for _, go in ipairs(ch.getChildren()) do
+        for _, c in ipairs(go.getComponents("BoxCollider")) do c.set("enabled", false) end
+      end
+    end
+  end, function() return obj.isDestroyed() or #obj.getChildren() > 0 end, 30)
+end
