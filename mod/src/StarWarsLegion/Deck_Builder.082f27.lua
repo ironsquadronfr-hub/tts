@@ -1,7 +1,7 @@
 require('!/Deck')
 require('!/Brain')
 
--- Defined via setLuaScript:
+-- Set by the script it is spawned with (see !/data/ListBuilderNew):
 --   _G.selectedScenario
 
 function onload(save_state)

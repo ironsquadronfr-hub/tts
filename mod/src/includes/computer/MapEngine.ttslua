@@ -1,4 +1,5 @@
 require('!/Projector')
+require('!/ScriptedSpawn')
 -- The map engine of the computer: featured map lists, download, repair of
 -- dead links, unpacking, spawning piece by piece, the data cartridge, masks
 -- and the POI guide. Moved as it was from GAME_CONTROLLER.623b03 (29/11/2026);
@@ -24,17 +25,9 @@ function enterData(obj, dataString, newValue)
 
     local newDataScript = string.sub(dataScript, 1, valueStart).. newValue .. string.sub(dataScript, valueEnd)
 
-    -- Spawned with its script already in the data instead of setLuaScript on
-    -- the live object: TTS 2.0 stops a script that copies an object whose
-    -- script can itself edit scripts, which setLuaScript here would be.
-    -- getData/spawnObjectData keeps the object's GUID, so a caller that
-    -- looks it up again by GUID still finds it; a caller holding the object
-    -- itself (changeBattlefieldTint's gameData global, Battlefield_Editor's
-    -- own) must take the object this function returns.
-    local objData = obj.getData()
-    obj.destruct()
-    objData.LuaScript = newDataScript
-    return spawnObjectData({data = objData})
+    -- Returns the new object (see !/ScriptedSpawn): a caller holding the
+    -- object itself (changeBattlefieldTint's gameData) must take it.
+    return respawnWithScript(obj, newDataScript)
 end
 
 function togglePoiSnap()
@@ -393,13 +386,7 @@ function prepareToSave()
     battlefieldTint = gameData.getTable("battlefieldTint")
 
     local cartridgeScript = "battlefieldTint = {r = " .. battlefieldTint.r .. ", g = " .. battlefieldTint.g .. ", b = " .. battlefieldTint.b .. "}"
-    -- Spawned with its script already in the data instead of setLuaScript on
-    -- the live object: TTS 2.0 stops a script that copies an object whose
-    -- script can itself edit scripts, which setLuaScript here would be.
-    local cartridgeData = dataCartridge.getData()
-    dataCartridge.destruct()
-    cartridgeData.LuaScript = cartridgeScript
-    dataCartridge = spawnObjectData({data = cartridgeData})
+    dataCartridge = respawnWithScript(dataCartridge, cartridgeScript)
 end
 
 function saveMap()
@@ -440,14 +427,7 @@ function logObj(selectedObjs)
             if string.len(own) > 5 then
                 objLuaScript = objLuaScript .. "\nscripted = true"
             end
-            -- Spawned with its script already in the data instead of
-            -- setLuaScript on the live object: TTS 2.0 stops a script that
-            -- copies an object whose script can itself edit scripts, which
-            -- setLuaScript here would be.
-            local objData = obj.getData()
-            obj.destruct()
-            objData.LuaScript = objLuaScript.."\n"..own
-            obj = spawnObjectData({data = objData})
+            obj = respawnWithScript(obj, objLuaScript.."\n"..own)
 
             dataCartridge.putObject(obj)
         end
@@ -545,26 +525,20 @@ function placeTerrain(paObj, savedTransform)
     paObj.setRotation(spawnRot)
     lockNote(paObj)
 
-    -- Both branches below spawn the piece again with its script already in
-    -- the data instead of setLuaScript on the live object: TTS 2.0 stops a
-    -- script that copies an object whose script can itself edit scripts,
-    -- which setLuaScript here would be. placeTerrain's caller never keeps
-    -- its own handle to paObj (see mapDeployGeneration's pumpStep), so
-    -- reassigning the local is all that is needed.
-    if paObj.getVar("scripted") ~= true then
-        local paData = paObj.getData()
-        paObj.destruct()
-        paData.LuaScript = ""
-        paObj = spawnObjectData({data = paData})
-    end
-
+    -- The cartridge's placement script is dropped from an unscripted piece,
+    -- and the battlefield gets the one that keeps it out of reach. One
+    -- respawn at most (see !/ScriptedSpawn), and none when the script would
+    -- not change: a map holds dozens of pieces. The caller keeps no handle
+    -- to paObj (see mapDeployGeneration's pumpStep).
+    local script = paObj.getLuaScript()
+    if paObj.getVar("scripted") ~= true then script = "" end
     if paObj.getName() == "BATTLEFIELD" then
         paObj.interactable = false
         paObj.setLock(true)
-        local paData = paObj.getData()
-        paObj.destruct()
-        paData.LuaScript = "function onload() self.interactable = false end"
-        paObj = spawnObjectData({data = paData})
+        script = "function onload() self.interactable = false end"
+    end
+    if script ~= paObj.getLuaScript() then
+        respawnWithScript(paObj, script)
     end
 end
 

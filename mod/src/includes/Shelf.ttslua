@@ -3,6 +3,7 @@ require('!/CardNames')
 
 -- Utilities around creating and managing minis.
 require('!/data/FlyingStand')
+require('!/ScriptedSpawn')
 
 Shelf = {}
 Shelf.__index = Shelf;
@@ -274,16 +275,7 @@ function Shelf:_spawnComplimentaryObject(name, container, scripts)
   end
   if object then
     if spawn.scripted then
-      -- Spawned with its script already in the data instead of setLuaScript
-      -- on the live object: TTS 2.0 stops a script that copies an object
-      -- whose script can itself edit scripts, which setLuaScript here would
-      -- be. Replaces the old setLuaScript + reload() with an equivalent
-      -- destruct + respawn.
-      local luaScript = scripts[spawn.scripted]
-      local objData = object.getData()
-      object.destruct()
-      objData.LuaScript = luaScript
-      object = spawnObjectData({data = objData})
+      object = respawnWithScript(object, scripts[spawn.scripted])
     end
     container.putObject(object)
   end

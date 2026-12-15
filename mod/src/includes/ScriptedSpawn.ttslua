@@ -1,0 +1,15 @@
+-- Giving an object a script under TTS 2.0.
+--
+-- TTS 2.0 stops any script that copies an object whose own script can edit
+-- scripts, and setLuaScript on a live object is what makes it so (measured
+-- 15/12/2026 on the Die Roller). An object spawned with its script already in
+-- its data passes. getData keeps the GUID, so a lookup by GUID still finds the
+-- new object; a caller holding the object itself must take the one returned.
+
+-- Recreates obj with script as its Lua script and returns the new object.
+function respawnWithScript(obj, script)
+  local data = obj.getData()
+  obj.destruct()
+  data.LuaScript = script
+  return spawnObjectData({data = data})
+end

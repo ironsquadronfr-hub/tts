@@ -5,6 +5,7 @@ require('!/Deck')
 require('!/Shelf')
 require('!/SpawnList')
 require('!/Brain')
+require('!/ScriptedSpawn')
 
 local __state = {}
 
@@ -221,15 +222,9 @@ function _spawnTemplates()
     "Standard",
     getObjectFromGUID(globals.deckBuilderGUID).getLuaScript()
   )
-  -- Spawned with its script already in the data instead of setLuaScript on
-  -- the live object: TTS 2.0 stops a script that copies an object whose
-  -- script can itself edit scripts, which setLuaScript here would be.
-  -- Every other use of deckBuilder looks it up again by
-  -- __state.guids.deckBuilder, which getData/spawnObjectData keeps.
-  local deckBuilderData = deckBuilder.getData()
-  deckBuilder.destruct()
-  deckBuilderData.LuaScript = deckBuilderScript
-  deckBuilder = spawnObjectData({data = deckBuilderData})
+  -- Every other use of deckBuilder looks it up again by its GUID, which the
+  -- respawn keeps (see !/ScriptedSpawn).
+  deckBuilder = respawnWithScript(deckBuilder, deckBuilderScript)
   __state.guids.deckBuilder = deckBuilder.getGUID()
 
   local unitTemplate = getObjectFromGUID(globals.modelTemplateGUID)

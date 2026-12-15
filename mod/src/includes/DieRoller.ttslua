@@ -1,4 +1,5 @@
 require('!/Brain')
+require('!/ScriptedSpawn')
 
 function onLoadShared(_colorSide)
   self.interactable = false
@@ -377,22 +378,27 @@ function spawnDie(dieColor,dieType)
         diceRot = {270.00, 358.92, 0.00}
     end
 
-    local newDice = dieBag.takeObject({
-      rotation = diceRot
-    })
-    newDice.setPosition(pos)
-    -- Spawned with its script already in the data instead of setLuaScript on
-    -- the live object: TTS 2.0 stops a script that copies an object whose
-    -- script can itself edit scripts, which setLuaScript here would be.
-    local dieData = newDice.getData()
-    newDice.destruct()
-    dieData.LuaScript =
+    local dieScript =
         "function onDestroy() " ..
         "  dieRollerInfo = (getObjectFromGUID('" .. BRAIN_GUID .. "') or Global).getTable('dieRollerInfo')\n" ..
         "  dieRoller = getObjectFromGUID(dieRollerInfo."..colorSide.."DieRollerGUID)\n" ..
         "  dieRoller.call('updateDieCountDisplay', {guid = self.getGUID()})\n" ..
         "end"
-    newDice = spawnObjectData({data = dieData})
+    -- The die is spawned with its script already in its data (see
+    -- !/ScriptedSpawn). The dice bags are infinite: their template is read
+    -- and spawned once, instead of taking a die and spawning it again.
+    local newDice
+    local template = dieBag.type == "Infinite" and (dieBag.getData().ContainedObjects or {})[1]
+    if template then
+      template.GUID = nil
+      template.Transform.posX, template.Transform.posY, template.Transform.posZ = pos.x, pos.y, pos.z
+      template.Transform.rotX, template.Transform.rotY, template.Transform.rotZ = diceRot[1], diceRot[2], diceRot[3]
+      template.LuaScript = dieScript
+      newDice = spawnObjectData({data = template})
+    else
+      newDice = dieBag.takeObject({position = pos, rotation = diceRot})
+      newDice = respawnWithScript(newDice, dieScript)
+    end
     newDice.setVar("dieColor", dieColor)
     newDice.setVar("dieType", mode)
     table.insert(dieObjs, newDice)

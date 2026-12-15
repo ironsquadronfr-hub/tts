@@ -1,5 +1,6 @@
 require('!/common/Tablex')
 require('!/Brain')
+require('!/ScriptedSpawn')
 
 -- Values written into a mini's or a token's script come from the list, and a
 -- list is a file from someone else: quoted, they stay data and cannot run.
@@ -325,16 +326,9 @@ function initListSpawner(params)
         local obj = objEntry.obj
         local script = selectedMiniScript
         push(function()
-          -- Spawned with its script already in the data instead of
-          -- setLuaScript on the live object: TTS 2.0 stops a script that
-          -- copies an object whose script can itself edit scripts, which
-          -- setLuaScript here would be. getData/spawnObjectData keeps the
-          -- object's GUID, so the miniGUIDs already embedded in every
-          -- squadmate's script above still point at the right object.
-          local objData = obj.getData()
-          obj.destruct()
-          objData.LuaScript = script
-          objEntry.obj = spawnObjectData({data = objData})
+          -- The GUID is kept (see !/ScriptedSpawn): the miniGUIDs already in
+          -- every squadmate's script still point at this mini.
+          objEntry.obj = respawnWithScript(obj, script)
           return true
         end)
       else
@@ -391,14 +385,7 @@ function initListSpawner(params)
       tostring(cData.baseSize:lower() ~= "small")
     )
     push(function()
-      -- Spawned with its script already in the data instead of
-      -- setLuaScript on the live object: TTS 2.0 stops a script that
-      -- copies an object whose script can itself edit scripts, which
-      -- setLuaScript here would be.
-      local tokenData = tokenObj.getData()
-      tokenObj.destruct()
-      tokenData.LuaScript = luaScript .. globals.tokenScript
-      tokenObj = spawnObjectData({data = tokenData})
+      tokenObj = respawnWithScript(tokenObj, luaScript .. globals.tokenScript)
       return true
     end)
   end

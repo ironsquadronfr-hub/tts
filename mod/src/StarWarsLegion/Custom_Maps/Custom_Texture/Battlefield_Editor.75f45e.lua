@@ -1,4 +1,5 @@
 require('!/Brain')
+require('!/ScriptedSpawn')
 
 position = {x = -25.4028015136719, y = 1.4477014541626, z = -14.9005193710327}
 rotation = {x = -0.000304694869555533, y = 180.008102416992, z = 7.81823182478547E-05}
@@ -107,16 +108,8 @@ function enterData(obj, dataString, newValue)
 
     local newDataScript = string.sub(dataScript, 1, valueStart).. newValue .. string.sub(dataScript, valueEnd)
 
-    -- Spawned with its script already in the data instead of setLuaScript on
-    -- the live object: TTS 2.0 stops a script that copies an object whose
-    -- script can itself edit scripts, which setLuaScript here would be.
-    -- getData/spawnObjectData keeps the object's GUID, so a caller that
-    -- looks it up again by GUID still finds it; this file's own gameData
-    -- global must take the object this function returns.
-    local objData = obj.getData()
-    obj.destruct()
-    objData.LuaScript = newDataScript
-    return spawnObjectData({data = objData})
+    -- Returns the new object (see !/ScriptedSpawn): gameData must take it.
+    return respawnWithScript(obj, newDataScript)
 end
 
 
