@@ -1,17 +1,10 @@
 require('!/Brain')
 
-function ga_track(data)
-  local url =  "http://www.google-analytics.com/collect"
-  local payload = {
-    v   = "1",
-    tid = "UA-192712398-2",
-    cid = Brain().getVar("CCID"),
-    uid = Brain().getVar("UUID"),
-  }
-  for k, v in pairs(data) do
-    payload[tostring(k)] = tostring(v)
-  end
-  WebRequest.post(url, payload)
+-- Sends nothing any more. The hits went to a Universal Analytics property,
+-- and Google shut Universal Analytics down in July 2023: nobody could read
+-- them. Since TTS 2.0 every new address a mod reaches asks each player for
+-- permission, so this one only cost a click. The ga_* calls stay as they are.
+function ga_track(_)
 end
 
 function ga_event(category, action, label, value)
