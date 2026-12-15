@@ -1,4 +1,4 @@
-local stringx = {
+stringx = {
   titleCase = function(string)
     return string:gsub("(%a)([%w_']*)", function(first, rest)
       return first:upper()..rest:lower()

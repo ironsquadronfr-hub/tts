@@ -1,4 +1,4 @@
-local tablex = {
+tablex = {
   isArray = function(input)
     return #input > 0 and next(input, #input) == nil
   end,

@@ -137,15 +137,27 @@ def check(label, script, luac):
                 found = i
         return found
 
+    def declared_at_top(name, block):
+        _, start, end = block
+        pattern = re.compile(r'^local\s+(?:function\s+)?' + re.escape(name) + r'\b')
+        return any(pattern.match(lines[n - 1]) for n in range(start, end + 1))
+
     # File-level locals: declared in a block and alive until its `end`.
     file_locals = {}  # name -> [block index]
     for name, start, end in main_locals:
         if name.startswith('('):
             continue
-        i = block_index(line_at(start))
+        # A local's range starts at the instruction after its declaration,
+        # which can already sit in the next file's block: place it by the
+        # instruction that declared it.
+        i = block_index(line_at(max(start - 1, 0)))
         if i is None:
             continue
-        if end > last_pc or line_at(end) >= blocks[i][2]:
+        # Lua 5.5's luac ends a local's range at its last use, so a module
+        # table nobody reads inside its own file (`local zonex = {...}`)
+        # looks short-lived: a declaration at column 0 of its block is
+        # file-level too.
+        if end > last_pc or line_at(end) >= blocks[i][2] or declared_at_top(name, blocks[i]):
             file_locals.setdefault(name, []).append(i)
 
     # A read of a name that a block, closed above the read, held as a local:
