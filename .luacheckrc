@@ -12,7 +12,6 @@ std = "lua52+tts"
 include_files = { "**/*.lua", "**/*.ttslua" }
 exclude_files = {
   "mod/src/includes/generated/**",
-  "mod/src/includes/common/SHA256.ttslua", -- third-party, kept as published
 }
 
 -- Script state lives in globals set inside functions (selectedUnitObj = ...):

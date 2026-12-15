@@ -26,7 +26,6 @@ function enterData(obj, dataString, newValue)
 end
 
 function togglePoiSnap()
-    ga_event("Game", "togglePoiSnap")
     Brain().call("togglePoiSnapPoints")
 end
 
@@ -51,7 +50,6 @@ FEATURED_MAPS_LISTS = {
 }
 
 function spawnCardDecks()
-  ga_event("Game", "spawnCardDecks")
   local factions = Deck:getFactions()
   for _, faction in ipairs(factions) do
     Deck:spawnUnitDeck(faction, {52.43, 1.42, 32.53})
@@ -92,7 +90,6 @@ function flipObjPos(pObj)
 end
 
 function flipMap()
-    ga_event("Game", "flipMap")
     --Get a list of any objects which are inside of the zone.
     local allObjs = battlefieldZone.getObjects()
 
@@ -108,7 +105,6 @@ function flipMap()
 end
 
 function spawnCustomMap(selectedMap, selectedCartridgeObj, mapMenuCallback, clearZone)
-    ga_event("Creative", "spawnCustomMap", selectedMap)
 
     if clearZone ~= false then
         clearZones()
@@ -186,7 +182,6 @@ function mapRuleHide()
 end
 
 function spawnMapFromCartridge(selectedCartridge, onDone)
-    ga_event("Game", "spawnMapFromCartridge", selectedCartridge.getName())
     clearZones()
     changeBattlefieldTint(selectedCartridge.getTable("battlefieldTint"))
     -- the pieces this load takes out are placed by it, not as pulled by hand
@@ -394,7 +389,6 @@ function saveMap()
 
     local zoneBox = getObjectFromGUID(zonesGUIDs.battlefield)
     local zoneObjs = zoneBox.getObjects()
-    ga_event("Creative", "saveMap", #zoneObjs)
     logObj(zoneObjs)
 end
 

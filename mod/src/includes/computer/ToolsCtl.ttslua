@@ -74,7 +74,6 @@ end
 
 actions["decksSpawn"] = function(which)
   view.decks = nil
-  ga_event("Game", "spawnCardDecks", which)
   local faction = which:match("^units:(.+)$")
   if which == "all" then
     spawnCardDecks()
@@ -100,7 +99,6 @@ local CARD_ART = {
 actions["cardArt"] = function(which)
   local fn = CARD_ART[which]
   if not fn then return end
-  ga_event("Game", fn)
   Brain().call(fn)
 end
 

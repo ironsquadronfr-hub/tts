@@ -1,7 +1,6 @@
 -- The computer screen's script (COMPUTER_SCREEN): draws the screen from the
 -- flow state and the game state, takes the keys, runs the engines.
 
-require('!/Analytics')
 require('!/Brain')
 require('!/common/Zonex')
 require('!/Deck')
@@ -445,7 +444,6 @@ actions["pickMap"] = function(arg)
     v.progress.stage = "loading"
     spawnCustomMap(entry.name, customMapsCartridge)
   else
-    ga_event("Game", "downloadMap", entry.name)
     press("loadMap")
     startLoading(entry.name)
     downloadMapByUrl(entry.url)

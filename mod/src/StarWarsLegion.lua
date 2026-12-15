@@ -1,6 +1,4 @@
-require('!/Analytics')
 require('!/CardSchema')
-require('!/common/SHA256')
 require('!/Battlefield')
 require('!/data/ListBuilder')
 require('!/generated/cards')
@@ -106,8 +104,6 @@ function onload(saveData)
     miniUprightInit()
 
     VERSION = "v5.0.0-beta"
-    CCID = sha256(tostring(Time.time))
-    UUID = sha256(Player.getPlayers()[1].steam_id)
 
     -- A save or an undo taken mid-import must not resurrect an import
     -- banner: runtime UI state is written into saves, so force both off
@@ -136,7 +132,6 @@ function onload(saveData)
 
 
     initCardsSchema()
-    ga_event("Global", "onLoad")
 
     gameDataGUID = "6bb850"
     battlefieldZoneGUID = "cbc575" -- real
