@@ -88,14 +88,15 @@ end
 function setBaseTint()
     battlefieldTint = self.getColorTint()
     Brain().setTable("battlefieldTint", battlefieldTint)
-    enterTintData(gameData, "battlefieldTint", battlefieldTint)
+    gameData = enterTintData(gameData, "battlefieldTint", battlefieldTint)
     broadcastToAll("Mini Base tint set!", {1,1,1})
 end
 
 function enterTintData(obj, dataString, tintTable)
     local tintString =  "{r = "..tintTable.r..", g = "..tintTable.g..", b = "..tintTable.b.."}"
-    enterData(obj, dataString, tintString)
+    obj = enterData(obj, dataString, tintString)
     obj.setTable(dataString, tintTable)
+    return obj
 end
 
 function enterData(obj, dataString, newValue)
@@ -106,7 +107,16 @@ function enterData(obj, dataString, newValue)
 
     local newDataScript = string.sub(dataScript, 1, valueStart).. newValue .. string.sub(dataScript, valueEnd)
 
-    obj.setLuaScript(newDataScript)
+    -- Spawned with its script already in the data instead of setLuaScript on
+    -- the live object: TTS 2.0 stops a script that copies an object whose
+    -- script can itself edit scripts, which setLuaScript here would be.
+    -- getData/spawnObjectData keeps the object's GUID, so a caller that
+    -- looks it up again by GUID still finds it; this file's own gameData
+    -- global must take the object this function returns.
+    local objData = obj.getData()
+    obj.destruct()
+    objData.LuaScript = newDataScript
+    return spawnObjectData({data = objData})
 end
 
 

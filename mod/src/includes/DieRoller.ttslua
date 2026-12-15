@@ -381,12 +381,18 @@ function spawnDie(dieColor,dieType)
       rotation = diceRot
     })
     newDice.setPosition(pos)
-    newDice.setLuaScript(
+    -- Spawned with its script already in the data instead of setLuaScript on
+    -- the live object: TTS 2.0 stops a script that copies an object whose
+    -- script can itself edit scripts, which setLuaScript here would be.
+    local dieData = newDice.getData()
+    newDice.destruct()
+    dieData.LuaScript =
         "function onDestroy() " ..
         "  dieRollerInfo = (getObjectFromGUID('" .. BRAIN_GUID .. "') or Global).getTable('dieRollerInfo')\n" ..
         "  dieRoller = getObjectFromGUID(dieRollerInfo."..colorSide.."DieRollerGUID)\n" ..
         "  dieRoller.call('updateDieCountDisplay', {guid = self.getGUID()})\n" ..
-        "end")
+        "end"
+    newDice = spawnObjectData({data = dieData})
     newDice.setVar("dieColor", dieColor)
     newDice.setVar("dieType", mode)
     table.insert(dieObjs, newDice)

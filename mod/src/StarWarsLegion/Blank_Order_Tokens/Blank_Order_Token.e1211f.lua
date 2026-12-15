@@ -282,8 +282,16 @@ function update_token(
       tostring(selectedSpeed),
       tostring(baseSize ~= "small")
     )
-    self.setLuaScript(luaScript .. list_builder_table.tokenScript)
-    self.reload()
+    -- Spawned with its script already in the data instead of setLuaScript on
+    -- the live object: TTS 2.0 stops a script that copies an object whose
+    -- script can itself edit scripts, which setLuaScript here would be.
+    -- Replaces the old setLuaScript + reload() with an equivalent destruct +
+    -- respawn; the object's GUID is kept, and neither caller of
+    -- update_token touches self again afterward.
+    local tokenData = self.getData()
+    self.destruct()
+    tokenData.LuaScript = luaScript .. list_builder_table.tokenScript
+    spawnObjectData({data = tokenData})
 end
 
 --[[ Grab a "Commander" token and place it next to the specified object --]]

@@ -274,9 +274,16 @@ function Shelf:_spawnComplimentaryObject(name, container, scripts)
   end
   if object then
     if spawn.scripted then
+      -- Spawned with its script already in the data instead of setLuaScript
+      -- on the live object: TTS 2.0 stops a script that copies an object
+      -- whose script can itself edit scripts, which setLuaScript here would
+      -- be. Replaces the old setLuaScript + reload() with an equivalent
+      -- destruct + respawn.
       local luaScript = scripts[spawn.scripted]
-      object.setLuaScript(luaScript)
-      object = object.reload()
+      local objData = object.getData()
+      object.destruct()
+      objData.LuaScript = luaScript
+      object = spawnObjectData({data = objData})
     end
     container.putObject(object)
   end

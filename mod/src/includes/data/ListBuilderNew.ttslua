@@ -211,18 +211,25 @@ function _spawnTemplates()
     type       = 1,
     material   = 3,
   })
-  deckBuilder.setLuaScript(
-    string.format(
-      [[
+  local deckBuilderScript = string.format(
+    [[
         selectedFaction  = "%s"
         selectedScenario = "%s"
         %s
       ]],
-      __state.faction,
-      "Standard",
-      getObjectFromGUID(globals.deckBuilderGUID).getLuaScript()
-    )
+    __state.faction,
+    "Standard",
+    getObjectFromGUID(globals.deckBuilderGUID).getLuaScript()
   )
+  -- Spawned with its script already in the data instead of setLuaScript on
+  -- the live object: TTS 2.0 stops a script that copies an object whose
+  -- script can itself edit scripts, which setLuaScript here would be.
+  -- Every other use of deckBuilder looks it up again by
+  -- __state.guids.deckBuilder, which getData/spawnObjectData keeps.
+  local deckBuilderData = deckBuilder.getData()
+  deckBuilder.destruct()
+  deckBuilderData.LuaScript = deckBuilderScript
+  deckBuilder = spawnObjectData({data = deckBuilderData})
   __state.guids.deckBuilder = deckBuilder.getGUID()
 
   local unitTemplate = getObjectFromGUID(globals.modelTemplateGUID)
