@@ -64,6 +64,7 @@ local function fake(guid, memo, extra)
   function o.getGMNotes() return o.gm end
   function o.createButton(b) o.buttons[#o.buttons + 1] = b end
   function o.clearButtons() o.buttons = {} end
+  function o.getButtons() return o.buttons end
   function o.setColorTint(c) o.tint = c end
   function o.call(fn, arg) calls[#calls + 1] = {guid = guid, fn = fn, arg = arg} end
   function o.getStateId() return o.state or 1 end
@@ -133,6 +134,20 @@ test("roll passes the player's colour, clear passes nothing", function()
   _G[c.buttons[1].click_function](c, "Blue")
   assert(calls[1].guid == "rr" and calls[1].fn == "rollDie" and calls[1].arg[1] == "Blue", "roll")
   assert(calls[2].fn == "clearDie" and calls[2].arg == nil, "clear")
+end)
+
+test("the end of the deployment equips again only a tool that came out bare", function()
+  local r = fake("r", '{"tool":"roll","side":"red"}')
+  tableToolEquip(r)
+  local kept = r.buttons[1]
+  tableToolRepair(r)
+  assert(#r.buttons == 1 and r.buttons[1] == kept, "an equipped tool was redone")
+  local bare = fake("x", '{"tool":"roll","side":"blue"}')
+  tableToolRepair(bare)
+  assert(#bare.buttons == 1 and bare.buttons[1].label == "ROLL", "a bare tool stays bare")
+  local plain = fake("p", nil)
+  tableToolRepair(plain)
+  assert(#plain.buttons == 0, "an object that is no tool got buttons")
 end)
 
 -- A die, as getSelectedObjects and onPlayerAction hand it over.

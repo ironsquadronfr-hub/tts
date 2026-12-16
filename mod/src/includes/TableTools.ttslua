@@ -437,6 +437,18 @@ function tableToolEquip(obj)
   equip(obj, w)
 end
 
+-- Equips a tool again only if it came out bare: no button. onObjectSpawn
+-- equips each tool as it leaves the setup crate; this is the safety net at
+-- the end of the deployment, should that call have failed (an object not
+-- ready yet on a slow machine). A tool without buttons (a lectern, the table)
+-- is simply equipped again, which is cheap and harmless.
+function tableToolRepair(obj)
+  if tableToolWiring(obj) == nil or #(obj.getButtons() or {}) > 0 then
+    return
+  end
+  tableToolEquip(obj)
+end
+
 -- objects: the brain's load pass list; nil walks the table.
 function tableToolsInit(objects)
   for _, obj in ipairs(objects or getAllObjects()) do
