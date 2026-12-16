@@ -68,8 +68,13 @@ for _, o in ipairs(getAllObjects()) do
   end
 end
 
-for _, fn in ipairs(fake.timers) do fn() end -- background preparation
-fake.settle()
+-- Background preparation, as the brain's onLoad starts it: the scan runs
+-- from timers until it has been quiet a while.
+losStartPrefetch()
+while #fake.timers > 0 do
+  table.remove(fake.timers, 1)()
+  fake.settle()
+end
 local luaStart = fake.luaTime
 losStartVerdict({
   gen = 1, tokenGuid = "losTok", leaderGuid = scene.attacker,

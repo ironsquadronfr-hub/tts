@@ -41,8 +41,23 @@ const onBattlefield = (t) =>
   Math.abs(t.posZ - zone.posZ) <= zone.scaleZ / 2 + 1;
 
 // Variables a spawned mini's script header sets (isAMini, unitType, ...).
-function headerVars(script) {
+// A mini imported since 14/11/2026 that is not its unit's leader has no
+// script: its wiring is in the memo (see MiniInfo.ttslua), read as the same
+// variables.
+function headerVars(script, memo) {
   const vars = {};
+  if (memo && memo.includes('unitMini')) {
+    try {
+      const w = JSON.parse(memo);
+      if (w.unitMini) {
+        vars.leaderGUID = w.leader;
+        if (w.color) vars.colorSide = w.color;
+        if (w.type) vars.unitType = w.type;
+      }
+    } catch {
+      // not a wiring memo
+    }
+  }
   const guids = {};
   // The header comes first, so the first value seen for a name wins.
   const set = (k, v) => {
@@ -135,7 +150,7 @@ const minis = save.ObjectStates.filter(
   (o) => headerVars(o.LuaScript).isAMini === true,
 );
 const leaderOf = (o) => {
-  const vars = headerVars(o.LuaScript);
+  const vars = headerVars(o.LuaScript, o.Memo);
   return save.ObjectStates.find((x) => x.GUID === vars.leaderGUID) || o;
 };
 
@@ -143,8 +158,8 @@ for (const o of save.ObjectStates) {
   const t = o.Transform;
   if (!onBattlefield(t)) continue;
   const name = o.Nickname || '';
-  const vars = headerVars(o.LuaScript);
-  const isMini = vars.isAMini === true;
+  const vars = headerVars(o.LuaScript, o.Memo);
+  const isMini = vars.isAMini === true || vars.leaderGUID !== undefined;
   const lower = name.toLowerCase();
   if (!isMini && (lower === 'table' || lower === 'battlefield')) continue;
   const unitType = isMini

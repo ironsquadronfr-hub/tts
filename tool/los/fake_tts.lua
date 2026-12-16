@@ -61,15 +61,24 @@ function fake.install(meshFiles, cardsSchema)
   getAllObjects = function() return fake.objects end
   getObjectFromGUID = function(g) return fake.byGuid[g] end
   CardsSchema = cardsSchema
+  -- The engine runs in the brain and requires it; the panel is Global's UI.
+  package.preload["!/Brain"] = function() end
+  Brain = function() return {} end
   Global = {
     setVectorLines = function(lines) fake.lines = lines end,
     getVectorLines = function() return fake.lines end,
+    UI = {
+      setAttribute = function(id, k, v) fake.ui[id .. "." .. k] = v end,
+      setValue = function(id, v) fake.ui[id] = v end,
+      getValue = function(id) return fake.ui[id] end,
+    },
   }
-  UI = {
-    setAttribute = function(id, k, v) fake.ui[id .. "." .. k] = v end,
-    setValue = function(id, v) fake.ui[id] = v end,
-    getValue = function(id) return fake.ui[id] end,
-  }
+  -- As MiniInfo.ttslua: scene.mjs turns a memo's wiring into leaderGUID.
+  miniLeaderGUID = function(o)
+    local guid = o.getVar("leaderGUID")
+    if guid == nil and o.getVar("isAMini") == true then guid = o.getGUID() end
+    return guid
+  end
   Wait = {time = function(fn) table.insert(fake.timers, fn) end}
   WebRequest = {get = function(url, cb)
     table.insert(fake.downloads, {url = url, cb = cb, frames = 3})
