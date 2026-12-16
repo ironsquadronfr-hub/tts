@@ -9,38 +9,24 @@
 --
 -- [b]bold[/b] as in TTS's BB codes; HTML tags such as <b> show as typed.
 
-WELCOME_INTRO = "Welcome to Star Wars: Legion for TTS, [b]v9.0.0-beta[/b].\n\n"
-  .. "This is a [b]beta release[/b].\n\n"
-  .. "To access the stable version of the mod visit https://go.swlegion.dev/mod."
+WELCOME_INTRO = "Welcome to Star Wars: Legion for TTS, [b]v10.0.0-beta[/b].\n\n"
+  .. "This is a [b]beta release[/b]: new features, still being tested.\n\n"
+  .. "To play the stable version instead, the host types [b]!loader reinstall[/b] in the chat"
+  .. " and chooses Stable. This clears the table."
 WELCOME_CHANGES_SINCE = "(Since last Beta)"
 WELCOME_CHANGES = {
-  "Add: Surge arrow keys turn the selected dice first",
-  "Fix: Attack dice buttons react where they are drawn",
-  "Fix: Surge counters no longer cover their icon",
-  "Fix: Scarif map notes falling under the table",
-  "Add: Rounded corners on every card of the computer screen",
-  "Add: Deployment zones and POI shown while choosing the mission (computer, Mission)",
-  "Add: Table edges: black or worn leather over the blue glass strips (computer, Tools)",
-  "Add: Pieces out of a cartridge snap in place",
-  "Fix: Moved pieces in re-saved maps",
-  "Fix: Red errors in the chat",
-  "Fix: Old map cartridges",
-  "Add: Computer screen (map, mission, setup, score, tools)",
-  "Add: Table options for range and cohesion",
-  "Add: Chess clocks set on the computer",
-  "Fix: Advantage tokens",
-  "Add: Turn surges into crits, hits or blocks with the arrow keys of the dice trays",
-  "Fix: Legion Helper art on every card",
-  "Fix: Card names as printed",
-  "Fix: Upgrade restrictions",
-  "Fix: Battle force lists import",
-  "Fix: Lists copied from Longshanks",
-  "Fix: Grogu with IG-11",
-  "Fix: Tokens, the POI bag and the silhouette bases collide by their real shape, not a square box",
-  "Fix: Mission Dashboard",
-  "Fix: Mac Compatibility",
-  "Fix: Deployment button snaps to board edge",
-  "Add: Takras Card art compatibility",
-  "Add: New Token art",
-  "Add: Much more!",
+  "Add: Stable or Beta chosen when the mod loads, always the latest version, no resubscribing",
+  "Add: Computer screen at the head of the table: map, mission, setup, score and tools in one place",
+  "Add: Missions set up on the table: deployment zones and POI shown while choosing,"
+    .. " official Recon rules, Advantages with their tokens",
+  "Add: Map cartridges: pieces snap in place, map projectors and effects follow the table ambience",
+  "Add: Flier rank and flying vehicle stand, starting with the T-65 X-wing",
+  "Add: Surges turned into hits, crits or blocks with the arrow keys of the dice trays",
+  "Add: Five table-wide overlay switches (range, cohesion), several ranges at once",
+  "Add: Order tokens laid in an arc in front of their unit",
+  "Add: Table edges in black or worn leather (computer, Tools)",
+  "Add: Command cards with the V2 back",
+  "Add: Native TTS 2.0 windows and buttons that follow each player's theme",
+  "Add: Faster loading and lighter scripts across the table",
+  "Add: No usage data sent to Google Analytics any more",
 }
