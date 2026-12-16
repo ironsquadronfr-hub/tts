@@ -36,19 +36,17 @@ FLYING_STAND_SCRIPT = [==[
 --     the pointer (see grabProngs).
 --   Repair stand (right-click): the prongs squared again (90 degrees apart,
 --     each visual twin on its physical twin).
---   Self-righting: a stand lying still, tilted more than TOPPLED degrees, is
---     put back upright with its heading. Below that it stays tilted on terrain.
+--   Turned over (F) like any mini, onto its hub (see parkPieces).
+--   Self-righting is the mini script's, as for every mini (MiniShared): after
+--     a drop or a knock, once it rests.
 --   In the mod: the unit leader's LCK button red when the stand is locked
 --     (see syncLockButton).
 -- The prongs never end inside a piece of terrain (see liftOverTerrain).
 
 local STEP = 15              -- degrees per A/E
-local TOPPLED = 60           -- degrees
-local CHECK_EVERY = 1        -- seconds, self-righting check
 local PRONG_TAG = "FlyingStandProng"
 local FLIPPED_TAG = "Flipped"       -- set by the mini script on F (MiniShared)
 
-local COS_TOPPLED = math.cos(math.rad(TOPPLED))
 local ROTATE_LEFT = Player.Action.RotateIncrementalLeft
 local ROTATE_RIGHT = Player.Action.RotateIncrementalRight
 local atan2 = math.atan2 or math.atan
@@ -281,17 +279,6 @@ local function turn(dHub, dProngs, pre, keepLock)
   end, 2)
 end
 
-local function rightIfToppled()
-  if busy or not self.resting or self.held_by_color or self.getLock() then return end
-  if self.hasTag(FLIPPED_TAG) then return end   -- turned over on purpose (F)
-  local up = self.getTransformUp()
-  if up.y > COS_TOPPLED then return end
-  local f = self.getTransformForward()
-  if math.abs(f.y) > 0.95 then f = { x = -up.x, z = -up.z } end   -- lying on its face: use the top
-  self.setRotation({ 0, math.deg(atan2(f.x, f.z)) % 360, 0 })
-  self.setPosition(self.getPosition() + Vector(0, 0.3, 0))
-end
-
 -- Turned over on purpose (F), like any mini: a mini rests on its base, its
 -- sculpt (no collider) sinking into the table. The stand does the same, on
 -- its hub: the pieces above the hub, the stem (its two twins) and the ship's
@@ -398,12 +385,6 @@ function onDestroy()
   end
 end
 
--- Started when the script loads, not in onLoad: in the mod this script is
--- appended to the mini script, which has its own onload.
-Wait.time(function()
-  rightIfToppled()
-  syncLockButton()
-end, CHECK_EVERY, -1)
 
 -- The mod's flying move turns the stand this way (its prongs keep their
 -- heading, like A/E on the hub): obj.call("turnStand", {degrees = d}).
@@ -553,11 +534,13 @@ local prevPickedUp, prevDropped = onPickedUp, onDropped
 function onPickedUp(color)
   if prevPickedUp then prevPickedUp(color) end
   grabProngs(color)
+  syncLockButton()
 end
 function onDropped(color)
   dropProngs()
   dropHeld()
   if prevDropped then prevDropped(color) end
+  syncLockButton()
 end
 
 -- Right-click > Repair stand: the prongs squared again under the hub, as
