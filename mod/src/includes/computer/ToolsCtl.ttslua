@@ -104,7 +104,12 @@ end
 
 -- RULES ---------------------------------------------------------------------
 
+-- The lecterns are checked for a new edition on Drive when the menu opens,
+-- not at load: a player who never opens the rules is never asked by TTS 2.0
+-- for access to Drive (the PDFs stay on the club's Drive, kept up to date
+-- there).
 actions["rules"] = function()
+  pcall(computerRulesRefresh)
   view.rules = {doc = nil, lecterns = computerRulesLecterns()}
 end
 

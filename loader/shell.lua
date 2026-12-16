@@ -24,12 +24,17 @@
 
 SHELL_VERSION = 3
 
--- Test releases on the Iron Squadron fork, each under a fixed tag replaced
--- in place. On swlegion/tts the stable becomes the newest full release.
-RELEASES = {
-  stable = 'https://github.com/ironsquadronfr-hub/tts/releases/download/loader-stable/',
-  beta = 'https://github.com/ironsquadronfr-hub/tts/releases/download/loader-beta/',
-}
+-- Releases, on the same host as every other file of the mod
+-- (raw.githubusercontent.com): TTS 2.0 asks the player for network access
+-- once per host, so one host means one question. Each release is a folder
+-- named after its version on the releases branch of the mod's repository,
+-- and a small file per channel names the channel's current release:
+--   <RELEASES_BASE>beta.json             {"version": "beta-2026-12-16-3"}
+--   <RELEASES_BASE>beta-2026-12-16-3/    manifest.json, brain.lua, ...
+-- A release folder never changes once published, so it is cached safely;
+-- the channel file is asked for past the host's five-minute cache.
+RELEASES_BASE = 'https://raw.githubusercontent.com/ironsquadronfr-hub/tts/releases/'
+RELEASES = {stable = 'stable.json', beta = 'beta.json'}
 
 -- The chooser's pictures, in the asset store: they belong to the shell, so
 -- they never move.
@@ -427,12 +432,20 @@ CHOOSER_XML = [[
     color="#090D23E6" />
   <Text id="loaderNetworkHint" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 22" width="1100" height="30"
     fontSize="16" color="#C9D2E0">Nothing happens? Click "Network access" at the bottom left of your screen and allow this mod.</Text>
+  <Panel id="loaderNetworkWait" active="false" raycastTarget="false" rectAlignment="MiddleCenter" width="980" height="230"
+    color="#090D23F2" outline="#C9D2E0" outlineSize="1 1">
+    <Text raycastTarget="false" width="920" height="210" fontSize="20" color="#E6E8EE" alignment="MiddleCenter">TTS asks for your permission before a mod downloads anything.
+This mod downloads its latest version from GitHub, the site where the team publishes it: raw.githubusercontent.com
+Click "Network access" at the bottom left of your screen, then allow it.
+You will only be asked once.</Text>
+  </Panel>
   <Text id="loaderWaiting" active="false" raycastTarget="false" rectAlignment="UpperCenter" offsetXY="0 -28" width="900" height="30"
     fontSize="16" color="#C9D2E0">The host is choosing the mod version</Text>
 </Panel>
 ]]
 
 chooserOpen = false
+NETWORK_WAIT_SECONDS = 4
 
 -- How long after the chooser's first XML has loaded it is set once more and
 -- the pictures fade in (see below).
@@ -452,7 +465,18 @@ function showChooser()
   -- While the host looks at the chooser, the server is asked about the
   -- channel already ticked, and its release downloaded if needed: by the
   -- click, it is usually all in.
-  prepare(state.channel)
+  local entry = prepare(state.channel)
+  -- No answer after a few seconds: TTS 2.0 is most likely holding the
+  -- request until the player allows network access, through a small button
+  -- easy to miss. Say why it asks, and where; gone as soon as it answers.
+  Wait.time(function()
+    if chooserOpen and not entry.done then
+      pcall(UI.setAttribute, 'loaderNetworkWait', 'active', 'true')
+      table.insert(entry.waiters, function()
+        pcall(UI.setAttribute, 'loaderNetworkWait', 'active', 'false')
+      end)
+    end
+  end, NETWORK_WAIT_SECONDS)
 end
 
 -- The pictures start invisible: until it has downloaded one, TTS draws a
@@ -562,6 +586,29 @@ local function settle(entry)
   entry.waiters = {}
 end
 
+-- Reads which release the channel is on, then that release's manifest:
+-- onReady(base, manifest), base being the release's folder.
+local function resolveRelease(channel, onReady, onFail)
+  local pointer = RELEASES_BASE .. RELEASES[channel] .. '?t=' .. tostring(os.time())
+  WebRequest.get(pointer, function(request)
+    if request.is_error then
+      return onFail('release server unreachable (' .. tostring(request.error) .. ')')
+    end
+    local ok, current = pcall(JSON.decode, request.text)
+    if not ok or type(current) ~= 'table' or type(current.version) ~= 'string' then
+      return onFail('unreadable ' .. RELEASES[channel])
+    end
+    local base = RELEASES_BASE .. current.version .. '/'
+    WebRequest.get(base .. 'manifest.json', function(answer)
+      local okM, manifest = pcall(JSON.decode, answer.is_error and '' or answer.text)
+      if not okM or type(manifest) ~= 'table' or not manifest.version then
+        return onFail('unreadable manifest of ' .. current.version)
+      end
+      onReady(base, manifest)
+    end)
+  end)
+end
+
 -- Asks the channel for its latest manifest and, unless the packed release
 -- is that one, downloads it. Started early by the chooser, finished or
 -- joined by check().
@@ -569,17 +616,7 @@ function prepare(channel)
   if prepared[channel] then return prepared[channel] end
   local entry = {done = false, waiters = {}}
   prepared[channel] = entry
-  local base = RELEASES[channel]
-  WebRequest.get(base .. 'manifest.json', function(request)
-    if request.is_error then
-      entry.failure = 'release server unreachable (' .. tostring(request.error) .. ')'
-      return settle(entry)
-    end
-    local ok, manifest = pcall(JSON.decode, request.text)
-    if not ok or type(manifest) ~= 'table' or not manifest.version then
-      entry.failure = 'unreadable manifest'
-      return settle(entry)
-    end
+  resolveRelease(channel, function(base, manifest)
     entry.manifest = manifest
     if package and package.channel == channel and package.manifest.version == manifest.version then
       entry.packed = true
@@ -592,6 +629,9 @@ function prepare(channel)
       entry.failure = reason
       settle(entry)
     end)
+  end, function(reason)
+    entry.failure = reason
+    settle(entry)
   end)
   return entry
 end
@@ -762,13 +802,8 @@ end
 -- table: what is left is the shell and its package, ready for a Workshop
 -- upload.
 function pack(channel)
-  local base = RELEASES[channel]
   say('packing the latest ' .. channel .. ' release...')
-  WebRequest.get(base .. 'manifest.json', function(request)
-    local ok, manifest = pcall(JSON.decode, request.is_error and '' or request.text)
-    if not ok or type(manifest) ~= 'table' or not manifest.version then
-      return say('could not read the ' .. channel .. ' manifest, nothing packed')
-    end
+  resolveRelease(channel, function(base, manifest)
     fetchRelease(base, manifest, function(brain, ui, objects)
       clearTable(function()
         package = {channel = channel, manifest = manifest, brain = brain, ui = ui, objects = objects}
@@ -777,7 +812,7 @@ function pack(channel)
         say('packed ' .. manifest.version .. ' (' .. channel .. '). The table is empty: upload it now with Modding > Workshop Upload.')
       end)
     end, function(reason) say(reason .. ', nothing packed') end)
-  end)
+  end, function(reason) say(reason .. ', nothing packed') end)
 end
 
 -- !loader                       what this table runs

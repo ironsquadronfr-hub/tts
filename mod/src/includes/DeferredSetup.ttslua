@@ -39,13 +39,15 @@ local VEIL_ASSET_WAIT_SECONDS = 90
 -- Veil backdrops, shown in turn: one per load. The XML always names the
 -- same UI asset, swlVeilBackdrop, so the picture is there from the very
 -- first frame; what changes is the file behind that name, moved on to the
--- next one once the veil is down. The list is the swl-assets folder itself,
--- read through the GitHub API: adding or removing a backdrop (a sponsor's,
--- say) is adding or deleting a file there, no code change. The API allows
--- 60 calls an hour per address; past that, or offline, the picture simply
--- stays the same.
+-- next one once the veil is down. The list is the folder's index.txt in
+-- swl-assets (one file name a line), which an action of that repository
+-- writes again whenever a picture is added or removed: adding a backdrop (a
+-- sponsor's, say) is adding a file there, no code change. Read from the same
+-- host as every other file of the mod, so that TTS 2.0 asks the player for
+-- one network permission only (the GitHub API was a host of its own).
+-- Offline, the picture simply stays the same.
 local VEIL_BACKDROP_ASSET = 'swlVeilBackdrop'
-local VEIL_BACKDROPS_LISTING = 'https://api.github.com/repos/ironsquadronfr-hub/swl-assets/contents/assets/veil-backdrops?ref=main'
+local VEIL_BACKDROPS_FOLDER = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/veil-backdrops/'
 
 local deployGeneration = 0
 local cascadeStarted = false
@@ -61,18 +63,14 @@ local VEIL_PARTS = {
 -- folder, for the next load or undo to show. The UI asset list is part of
 -- the save.
 local function advanceVeilBackdrop()
-  WebRequest.custom(VEIL_BACKDROPS_LISTING, 'GET', true, nil,
-    {['User-Agent'] = 'swlegion-tts', Accept = 'application/vnd.github+json'},
-    function(request)
+  WebRequest.get(VEIL_BACKDROPS_FOLDER .. 'index.txt', function(request)
       if request.is_error or request.response_code ~= 200 then return end
-      local ok, entries = pcall(JSON.decode, request.text)
-      if not ok or type(entries) ~= 'table' then return end
       local urls = {}
-      for _, entry in ipairs(entries) do
-        local name = string.lower(entry.name or '')
-        if entry.type == 'file' and entry.download_url
-            and (name:match('%.jpe?g$') or name:match('%.png$')) then
-          table.insert(urls, entry.download_url)
+      for line in ((request.text or '') .. '\n'):gmatch('([^\r\n]*)\r?\n') do
+        local name = line:match('^%s*(.-)%s*$')
+        local lower = string.lower(name)
+        if lower:match('%.jpe?g$') or lower:match('%.png$') then
+          table.insert(urls, VEIL_BACKDROPS_FOLDER .. name)
         end
       end
       if #urls == 0 then return end

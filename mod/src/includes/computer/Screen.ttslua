@@ -96,7 +96,6 @@ function onLoad(saved)
   baseAssets = assets
   self.UI.setCustomAssets(assets)
   Wait.time(function()
-    pcall(computerRulesRefresh)
     pcall(computerApplyAmbience)
     pcall(computerApplyTableEdges)
     if game.mission.final then pcall(computerRefreshSetup) end
@@ -581,6 +580,5 @@ require('!/computer/ToolsCtl')
 -- The setup crate deploys part of the table after the first load: what the
 -- screen reads on the table is read again then.
 function onSetupComplete()
-  pcall(computerRulesRefresh)
   computerDraw()
 end
