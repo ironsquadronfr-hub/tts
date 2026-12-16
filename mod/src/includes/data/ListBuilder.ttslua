@@ -12,14 +12,8 @@ function buildListBuilder()
     listBuilder.redDeckZoneGUID = "99d398"
     listBuilder.blueDeckZoneGUID = "4541f9"
 
-    listBuilder.redCounterGUID = "5c7de3"
-    listBuilder.blueCounterGUID = "55da62"
-
     listBuilder.dataDisk = {}
     listBuilder.dataDisk.guid = "66f23c"
-
-    listBuilder.redDataDiskZone = "ccdc98"
-    listBuilder.blueDataDiskZone = "cd7b3b"
 
     listBuilder.deckBuilderPos = {}
 
@@ -32,7 +26,6 @@ function buildListBuilder()
 
     listBuilder.spawnOffsets = {
       cardHeight=2.5,
-      cardScale=0.83,
       unitCardWidth=3.5,
       upgradeCardWidth=1.75,
       padding=0.2,
@@ -86,16 +79,6 @@ function buildListBuilder()
     listBuilder.blueTemplatePos[19] = {x=-16.60,y= 1,z=38}
     listBuilder.blueTemplatePos[20] = {x=-23.57,y= 1,z=38}
 
-    listBuilder.miniSpawnPos = {}
-    listBuilder.miniSpawnPos[1] = {c = 5.32, q = -90}
-    listBuilder.miniSpawnPos[2] = {q = 74.097447395813,  c = -5.5109073663055}
-    listBuilder.miniSpawnPos[3] = {q = 83.470464001153, c = -6.6833524521754}
-    listBuilder.miniSpawnPos[4] = {q = -83.460700769998, c = 6.6734174153878}
-    listBuilder.miniSpawnPos[5] = {q = -73.826845678316, c = 5.5288063811279}
-    listBuilder.miniSpawnPos[6] = {q = -78.799202212116, c = 4.1184463089859}
-    listBuilder.miniSpawnPos[7] = {q = 79.544342439695, c = -4.0777076893764}
-    listBuilder.miniSpawnPos[8] = {c = 7.9, q = -90}
-
     listBuilder.handPos = {}
     listBuilder.handPos.red = {}
     listBuilder.handPos.red.pos = {8.50, 4.0, -58}
@@ -104,13 +87,9 @@ function buildListBuilder()
     listBuilder.handPos.blue.pos = {8.50, 4.0, 58}
     listBuilder.handPos.blue.rot = {0,0,0}
 
-    listBuilder.tokenModelGUID = "a57c41"
-    modelToken = getObjectFromGUID(listBuilder.tokenModelGUID)
-    listBuilder.tokenScript = modelToken.getLuaScript()
-
-    listBuilder.modelMiniGUID = "99f1c8"
-    modelMini = getObjectFromGUID(listBuilder.modelMiniGUID)
-    listBuilder.modelMiniScript = modelMini.getLuaScript()
+    -- The scripts every order token and unit leader gets (see !/SpawnList).
+    listBuilder.tokenScript = getObjectFromGUID("a57c41").getLuaScript()
+    listBuilder.modelMiniScript = getObjectFromGUID("99f1c8").getLuaScript()
     listBuilder.miniSharedScript = getMiniSharedScript()
     return listBuilder
 end

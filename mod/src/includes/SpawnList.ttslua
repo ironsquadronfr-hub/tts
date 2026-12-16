@@ -1,6 +1,7 @@
 require('!/common/Tablex')
 require('!/Brain')
 require('!/ScriptedSpawn')
+require('!/data/Silhouette')
 
 -- Values written into a mini's or a token's script come from the list, and a
 -- list is a file from someone else: quoted, they stay data and cannot run.
@@ -28,9 +29,9 @@ end
 
 -- How many lists are spawning right now, red's and blue's together. The two
 -- list builders are separate objects with separate scripts, so neither can see
--- the other's state: the count lives on the Global, which both reach. Pass 0 to
--- read it. A reload starts the Global fresh, so the count cannot survive as a
--- stale value.
+-- the other's state: the count lives on the brain, which both reach. Pass 0
+-- to read it. A reload starts the brain fresh, so the count cannot survive as
+-- a stale value.
 local function countImports(delta)
   local count = (Brain().getVar("importsInFlight") or 0) + delta
   if count < 0 then
@@ -234,7 +235,7 @@ function initListSpawner(params)
   -- squad's scripts in one frame is what used to freeze it. The other minis
   -- get no script at all. The strings are built here and now - every model
   -- already exists, so every GUID is known.
-  function initializeMini(pMiniTable, push)
+  local function initializeMini(pMiniTable, push)
     local strColor = pMiniTable.colorSide
     strColor = strColor:gsub("^%l", string.upper)
 
@@ -291,12 +292,7 @@ function initListSpawner(params)
           miniGUIDsScript = miniGUIDsScript .. "miniGUIDs["..n.."] = '" .. mini.obj.getGUID() .. "'\n"
         end
 
-        local miniName = ""
-        if pMiniTable.name then
-          if pMiniTable.name ~= nil then
-            miniName = pMiniTable.name:lower()
-          end
-        end
+        local miniName = pMiniTable.name and pMiniTable.name:lower() or ""
 
         selectedMiniScript = selectedMiniScript .. miniGUIDsScript ..
           "cardGUID = " .. luaString(pMiniTable.unitCardGUID) ..
@@ -350,7 +346,7 @@ function initListSpawner(params)
 
   -- Spawns one command token; its script attaches in a follow-up job (the
   -- attach costs a flat ~70-140 ms, see initializeMini).
-  function initializeCommandToken(cData, push)
+  local function initializeCommandToken(cData, push)
     local tokenObj = spawnObject({
       type           = "Custom_Model",
       rotation       = cData.rot,
@@ -443,7 +439,6 @@ function initListSpawner(params)
     miniData.commandType = commandType
     miniData.selectedSpeed = unitInfo.speed
     miniData.silhData = miniData.silhData or {}
-    miniData.type = miniData.type
 
     initializeMini(miniData, push)
 
@@ -517,12 +512,7 @@ function initListSpawner(params)
       end
 
       if unit.silhData == nil then
-        silhData = {}
-        if completeUnitData ~= nil and completeUnitData.silhouette ~= nil then
-          for k, v in pairs(completeUnitData.silhouette) do
-            table.insert(silhData, completeUnitData.silhouette[k])
-          end
-        end
+        silhData = silhouetteData(completeUnitData and completeUnitData.silhouette)
       end
 
       if unit.type == nil and completeUnitData ~= nil then
@@ -668,7 +658,7 @@ function initListSpawner(params)
     -- Both players import into their own toast and their own share of the
     -- frame. The two builders are separate objects, so nothing here is
     -- visible from the other one: the toast is told apart by id, and the
-    -- count of imports in flight lives on the Global, where both can see it.
+    -- count of imports in flight lives on the brain, where both can see it.
     local suffix = color:lower() == "red" and "Red" or "Blue"
     local other = suffix == "Red" and "Blue" or "Red"
     local panelId = "importProgress" .. suffix

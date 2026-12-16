@@ -1,12 +1,10 @@
 require('!/Deck')
-require('!/Brain')
 
 -- Set by the script it is spawned with (see !/data/ListBuilderNew):
---   _G.selectedScenario
+--   _G.selectedFaction, _G.selectedScenario
 
 function onload(save_state)
     self.interactable = false
-    listBuilder = Brain().getTable("listBuilder")
     _G.Deck = Deck:create()
 
     battlefieldEntry = {}
@@ -405,5 +403,4 @@ function switchBattleDeck(params)
   _G.selectedScenario = params.name
   battlefieldCardSelection = defaultBattlefieldSelection(params.name)
   resetButtons()
-  updateButtons()
 end

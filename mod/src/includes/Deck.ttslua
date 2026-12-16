@@ -84,7 +84,7 @@ function Deck:spawnUnitCard(faction, name)
       image = self._unknown.unit
     end
     local card = self:_spawnCard(image, image)
-    if image == "" then
+    if unit.image == "" then
       card.setDescription("No image specified! Using fallback.")
     end
     local cardName = unit.name
@@ -270,7 +270,7 @@ function Deck:spawnBattleCard(category, name, scenario)
     end
     local type = details.type
     local card = self:_spawnCard(image, self._backs[type:lower()][category:lower()])
-    if image == "" then
+    if details.image == "" then
       card.setDescription("No image specified! Using fallback.")
     end
     card.setName(details.name)
@@ -284,7 +284,7 @@ function Deck:spawnBattleDeck(position, scenarioName)
   end
   local scenario = self:_getSchema().battlefield[self:_scenarioKey(scenarioName)]
   if scenario == nil then
-    return self:_spawnUnitOrBattleDud("Deck failed to load: " .. scenario, "No matching scenario.")
+    return self:_spawnUnitOrBattleDud("Deck failed to load: " .. tostring(scenarioName), "No matching scenario.")
   end
   local header
   local deck

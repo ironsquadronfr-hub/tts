@@ -1,6 +1,7 @@
 require('!/common/Math')
 require('!/common/Tablex')
 require('!/Deck')
+require('!/data/Silhouette')
 
 local __state = {
   faction  = nil,
@@ -93,8 +94,7 @@ function _correctStringLength(measuredString)
 end
 
 function _addOrCopy()
-  _clearUnit()
-  _clearUpgrades()
+  _clearUnit() -- which clears the upgrades too
   _clearUI()
   _rotateAsExpected(180)
   self.createButton({
@@ -149,6 +149,11 @@ function _clonePrevious()
     "getStateOfPrevious",
     self.getGUID()
   )
+  -- Nothing on the left (the first template, or an empty one): it crashed.
+  if not state then
+    broadcastToAll("Clone Previous: the template on the left is empty.", {0.9, 0.75, 0.55})
+    return
+  end
   _initializeFrom(
     state.faction,
     state.name,
@@ -310,7 +315,7 @@ function _listUnits(rank)
         click_function = callback,
         function_owner = self,
         label          = "◄",
-        tooltip        = "View next page of unit cards",
+        tooltip        = "View previous page of unit cards",
         position       = {2.13, 0.28, 2.48 - 6 * 0.35},
         rotation       = {0, 180, 0},
         width          = 270,
@@ -404,7 +409,7 @@ function _drawUpgradeUI(startingUpgrades)
   end
 
   for i, name in ipairs(slots) do
-    _drawUpgradeSlot(name, i, startingUpgrades)
+    _drawUpgradeSlot(name, i)
   end
 end
 
@@ -653,12 +658,7 @@ function getListText()
   if __state.unit.title then
     name = name .. " " .. __state.unit.title
   end
-  local silhData = {}
-  if __state.unit.silhouette ~= nil then
-    for k, v in pairs(__state.unit.silhouette) do
-      table.insert(silhData, __state.unit.silhouette[k])
-    end
-  end
+  local silhData = silhouetteData(__state.unit.silhouette)
   return {
     name     = name,
     faction  = __state.faction,

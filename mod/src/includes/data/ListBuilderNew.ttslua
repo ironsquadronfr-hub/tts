@@ -278,7 +278,7 @@ function _mainMenu()
     },
     {
       title    = "Load Army",
-      tootlip  = "Load an army from JSON or Data Disk",
+      tooltip  = "Load an army from JSON or Data Disk",
       callback = _loadArmy,
       tint     = {0, 0.913, 1},
     },
@@ -604,7 +604,9 @@ function _loadArmyFromJson(data)
     return
   end
   _clearZone()
-  if data.armyFaction == "" then
+  -- A list without a faction (nil too: the spawner crashed at the first
+  -- unit) imports as mercenary.
+  if data.armyFaction == nil or data.armyFaction == "" then
     data.armyFaction = "mercenary"
   end
   _setSelectedScenario(data.battlefieldDeck.scenario)
@@ -614,7 +616,6 @@ function _loadArmyFromJson(data)
     globals     = Brain().getTable("listBuilder"),
     color       = __state.color,
     mount       = getObjectFromGUID(__state.guids.battleDeck),
-    orientation = self.getRotation(),
     unitTokens  = getObjectFromGUID(Brain().getVar("unitIDTokenBagGUID")),
     -- TODO: Make this global somehow instead.
     scripts     = {

@@ -1,0 +1,10 @@
+-- A unit's silhouette as the spawner takes it: {height, offset}. The card
+-- data keeps it as {height = ..., offset = ...}; it used to be copied with
+-- pairs, whose order Lua does not guarantee, while the spawner reads [1] as
+-- the height and [2] as the offset. Empty when the unit has none.
+function silhouetteData(silhouette)
+  if silhouette == nil then
+    return {}
+  end
+  return {silhouette.height, silhouette.offset}
+end

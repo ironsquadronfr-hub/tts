@@ -4,37 +4,46 @@ function initCardsSchema()
   _G.CardsSchema = GENERATED_CARDS_SCHEMA
 end
 
+-- Cards added from a file (see !/UI). Each one bumps CardsSchemaRevision
+-- (!/LegionHelper), which the copies kept by other scripts check (see
+-- !/Deck), so they see the new cards.
+local function revised()
+  CardsSchemaRevision = (CardsSchemaRevision or 0) + 1
+end
+
 function sideLoadUnit(params)
   local faction = params.faction:upper()
-  local unitKey = params.key:upper()
-  local unitDat = params.unit
-  if not _G.CardsSchema.units[faction] then
-    _G.CardsSchema.units[faction] = {}
-  end
-  _G.CardsSchema.units[faction][unitKey] = unitDat
+  local units = _G.CardsSchema.units
+  units[faction] = units[faction] or {}
+  units[faction][params.key:upper()] = params.unit
+  revised()
 end
 
 function sideLoadUpgrade(params)
-  local name = params.name:upper()
-  local data = params.data
-  _G.CardsSchema.upgrades[name] = data
+  _G.CardsSchema.upgrades[params.name:upper()] = params.data
+  revised()
 end
 
 function sideLoadCommand(params)
-  local name = params.name:upper()
-  local data = params.data
-  _G.CardsSchema.commands[name] = data
+  _G.CardsSchema.commands[params.name:upper()] = params.data
+  revised()
 end
 
-function sideLoadBattle(params)
-  local data = params.data
-  local type = params.type:lower()
+-- Called by the name !/UI uses. Each card joins its scenario's category
+-- under its name, like the generated ones: assigning the category replaced
+-- the whole category with one card, and the call used another name, so it
+-- never ran.
+function sideLoadBattlefield(params)
+  local battlefield = _G.CardsSchema.battlefield
+  local scenario = params.type:lower()
   local kind = params.kind:lower()
-  _G.CardsSchema.battlefield[type][kind] = data
+  battlefield[scenario] = battlefield[scenario] or {}
+  battlefield[scenario][kind] = battlefield[scenario][kind] or {}
+  battlefield[scenario][kind][params.name:upper()] = params.data
+  revised()
 end
 
 function sideLoadObject(params)
-  local name = params.name:upper()
-  local data = params.data
-  _G.CardsSchema.objects[name] = data
+  _G.CardsSchema.objects[params.name:upper()] = params.data
+  revised()
 end
