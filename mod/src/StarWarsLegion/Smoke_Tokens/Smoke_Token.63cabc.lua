@@ -1,5 +1,6 @@
 rangeKey = "smokeToken"
 
+require('!/Brain')
 require('!/TokenWithRangeRuler')
 
 -- ============================ Smoke volume ============================
@@ -178,35 +179,17 @@ end
 
 -- Spawns ONE volume at the given base height. Returns its GUID, or nil.
 function spawnSmokeVolume(baseY, revealDelay)
-  -- baseY is interpolated into Lua source: an inf or a nan would produce a
-  -- script that does not compile, silently. GUIDs are alphanumeric.
+  -- An inf or a nan would put the volume nowhere, silently.
   if baseY ~= baseY or baseY == math.huge or baseY == -math.huge then
     print("Smoke token: invalid volume height, copy skipped")
     return nil
   end
-  -- The child follows the token itself, as spawnRangeRuler already does: no
-  -- Lua timer per token. NOT setPositionSmooth, which wakes physics and
-  -- collides; setPosition is a direct placement. anchorY is frozen after the
-  -- spawn for every volume but the head, the only one that follows the token
-  -- in height; x/z follow for all, so the column slides with the token.
-  -- The child also reveals itself: a timer here would be cancelled by the
-  -- destroyObject calls the next reshuffle makes.
-  local follow =
-    "anchor = '" .. self.getGUID() .. "'\n" ..
-    "anchorY = " .. tostring(baseY) .. "\n" ..
-    "function onLoad()\n" ..
-    "  Wait.time(function() self.setInvisibleTo({}) end, " .. tostring(revealDelay) .. ")\n" ..
-    "end\n" ..
-    "function onFixedUpdate()\n" ..
-    "  local t = getObjectFromGUID(anchor)\n" ..
-    "  if t == nil then return end\n" ..
-    "  local q = t.getPosition()\n" ..
-    "  local m = self.getPosition()\n" ..
-    "  if math.abs(q.x - m.x) > 0.001 or math.abs(q.z - m.z) > 0.001\n" ..
-    "     or math.abs(anchorY - m.y) > 0.001 then\n" ..
-    "    self.setPosition({q.x, anchorY, q.z})\n" ..
-    "  end\n" ..
-    "end"
+  -- The volume has no script: the brain moves it with the token in x and z,
+  -- at its own height (see !/Followers), and reveals it after revealDelay
+  -- (a timer here would be cancelled by the destroyObject calls the next
+  -- reshuffle makes). Only the head changes height (followersSetY); the
+  -- column slides with the token. A scripted volume cost 30-45 ms to appear,
+  -- up to five per token, and ran its own onFixedUpdate 50 times a second.
 
   local p = self.getPosition()
   local vol = spawnObjectJSON({ json = JSON.encode({
@@ -228,8 +211,7 @@ function spawnSmokeVolume(baseY, revealDelay)
       TypeIndex = 0,
       LoopingEffectIndex = 0,
     },
-    LuaScript = follow,
-    LuaScriptState = "",
+    Memo = JSON.encode({ follows = self.getGUID(), y = baseY, reveal = revealDelay }),
   }) })
   vol.interactable = false
   vol.setInvisibleTo(ALL_SEAT_COLOURS)
@@ -274,7 +256,7 @@ function showSmoke()
   end
   if head and headGap >= 0.35 * step then head = nil end
   if head then
-    head.o.setVar("anchorY", headY)
+    Brain().call("followersSetY", { guid = head.g, y = headY })
     head.y = headY
   end
 

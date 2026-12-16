@@ -10,9 +10,14 @@
 -- What a follower carries: its memo, written in its spawn data so that the
 -- brain hears it in onObjectSpawn whichever script spawned it (a token's R
 -- button runs in the token):
---   {follows = <target guid>, kill = true|nil}
+--   {follows = <target guid>, kill = true|nil, y = <height>|nil, reveal = <s>|nil}
 -- kill: destroy the follower when its target is gone, as the classic ruler
 -- script did. The extended overlays leave that to their own onObjectDestroy.
+-- y: the follower keeps that height and its own rotation, following the
+-- target in x and z only (a smoke volume, see the smoke token; followersSetY
+-- changes it). Otherwise it sits 20in above the target, turned like it.
+-- reveal: the follower was spawned invisible, and shows itself that many
+-- seconds later (a smoke volume hides TTS's loading cube that way).
 --
 -- Nothing survives a load: standbyTokens sweeps every ruler by name at load
 -- and on undo, so no follower needs to be found again.
@@ -50,6 +55,13 @@ local function followStep(f)
     return false
   end
   local p = t.getPosition()
+  if f.fixedY ~= nil then
+    if p.x ~= f.x or p.z ~= f.z then
+      f.obj.setPosition({p.x, f.fixedY, p.z})
+      f.x, f.z = p.x, p.z
+    end
+    return true
+  end
   local yaw = t.getRotation().y
   if p.x ~= f.x or p.y ~= f.y or p.z ~= f.z or yaw ~= f.yaw then
     f.obj.setPosition({p.x, p.y + 20, p.z})
@@ -94,10 +106,26 @@ function followersAdd(obj)
   end
   local guid = obj.getGUID()
   if followers[guid] == nil then
-    followers[guid] = {obj = obj, targetGUID = w.follows, kill = w.kill}
+    followers[guid] = {obj = obj, targetGUID = w.follows, kill = w.kill, fixedY = w.y}
+    if w.reveal then
+      Wait.time(function()
+        if obj ~= nil and not obj.isDestroyed() then obj.setInvisibleTo({}) end
+      end, w.reveal)
+    end
   end
   if not looping then
     looping = true
     startLuaCoroutine(self, "followersLoop")
   end
+end
+
+-- A height-keeping follower's new height (the smoke token's head volume,
+-- when the token moves to another level). params = {guid, y}
+function followersSetY(params)
+  local f = followers[params.guid]
+  if f == nil or f.fixedY == nil then
+    return
+  end
+  f.fixedY = params.y
+  f.x = nil -- moved at the next frame
 end

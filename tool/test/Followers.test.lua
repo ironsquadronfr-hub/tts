@@ -28,6 +28,9 @@ function startLuaCoroutine(_, _)
   started = started + 1
 end
 
+local timers = {}
+Wait = {time = function(fn, delay) table.insert(timers, {fn = fn, delay = delay}) end}
+
 self = {}
 
 local function fakeObject(guid, x, y, z, yaw, memo)
@@ -42,6 +45,8 @@ local function fakeObject(guid, x, y, z, yaw, memo)
   end
   function o.setRotation(r) o.yaw = r[2] end
   function o.destruct() o.destroyed = true end
+  function o.isDestroyed() return o.destroyed end
+  function o.setInvisibleTo(colors) o.hiddenFrom = #colors end
   objects[guid] = o
   return o
 end
@@ -59,7 +64,7 @@ end
 local failures = 0
 local function test(name, fn)
   -- A fresh module each time: its follower list and loop flag are local.
-  objects, started = {}, 0
+  objects, started, timers = {}, 0, {}
   dofile("mod/src/includes/Followers.ttslua")
   local ok, err = pcall(fn)
   if ok then
@@ -136,6 +141,39 @@ test("the loop restarts once it has ended", function()
   assert(frame(co) == "dead")
   followersAdd(fakeObject("b", 0, 0, 0, 0, '{"follows":"fig"}'))
   assert(started == 2, "loop not restarted")
+end)
+
+test("a smoke volume keeps its height and follows in x and z only", function()
+  local tok = fakeObject("tok", 2, 1.5, 3, 40)
+  local vol = fakeObject("vol", 2, 0.9, 3, 0, '{"follows":"tok","y":0.9,"reveal":0.4}')
+  vol.hiddenFrom = 12
+  followersAdd(vol)
+  local co = loop()
+  frame(co)
+  assert(vol.pos.x == 2 and vol.pos.y == 0.9 and vol.pos.z == 3, "position")
+  assert(vol.yaw == 0, "turned with the token")
+  tok.pos.x, tok.pos.y, tok.yaw = 5, 4, 90
+  frame(co)
+  assert(vol.pos.x == 5 and vol.pos.y == 0.9 and vol.yaw == 0, "after the token moved")
+  local moves = vol.moves
+  tok.pos.y = 6
+  frame(co)
+  assert(vol.moves == moves, "moved for a change of height only")
+  assert(#timers == 1 and timers[1].delay == 0.4, "reveal timer")
+  timers[1].fn()
+  assert(vol.hiddenFrom == 0, "not revealed")
+end)
+
+test("followersSetY moves a smoke volume to its new height", function()
+  fakeObject("tok", 2, 1.5, 3, 0)
+  local vol = fakeObject("vol", 2, 0.9, 3, 0, '{"follows":"tok","y":0.9}')
+  followersAdd(vol)
+  local co = loop()
+  frame(co)
+  followersSetY({guid = "vol", y = 3.6})
+  frame(co)
+  assert(vol.pos.y == 3.6 and vol.pos.x == 2, "height " .. vol.pos.y)
+  followersSetY({guid = "unknown", y = 1})
 end)
 
 if failures > 0 then
