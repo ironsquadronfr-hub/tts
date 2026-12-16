@@ -1100,85 +1100,27 @@ end
 function changeSpeed1() changeSpeed(1) end
 function changeSpeed2() changeSpeed(2) end
 function changeSpeed3() changeSpeed(3) end
-------------------------------------------------- AIM------------------------------------------------------------
-function aim()
-    basePos = selectedUnitObj.getPosition()
-    baseRot = selectedUnitObj.getRotation()
-
-    local q = math.rad(baseRot.y)
-    local a = 1 * math.cos(q)
-    local b = 1 * math.sin(q)
-
-    local tokenPosition = {basePos.x + b, basePos.y + 1, basePos.z + a}
-    local tokenRotation = {0, baseRot.y, 0}
-
-    aimBag = getObjectFromGUID(Brain().getVar("aimBagGUID"))
-    aimBag.takeObject({
-        position = tokenPosition,
-        rotation = tokenRotation
+------------------------------------------------- AIM, DODGE, STANDBY, SURGE ----------------------------------------
+-- Takes a token out of its bag, 1 in from the unit leader's centre, in an
+-- arc in front of the mini (its front is local -z, where the movement
+-- templates go), angle degrees from straight ahead: dodge -67.5, aim -22.5,
+-- surge +22.5, standby +67.5 (the order Martin chose, by eye in game),
+-- 45 degrees apart so they do not touch.
+-- (They used to fall behind the mini, and surge on the standby token.)
+local function takeTokenBeside(bagVar, angle, turn)
+    local pos = selectedUnitObj.getPosition()
+    local rot = selectedUnitObj.getRotation()
+    local q = math.rad(rot.y + 180 + angle)
+    getObjectFromGUID(Brain().getVar(bagVar)).takeObject({
+        position = {pos.x + math.sin(q), pos.y + 1, pos.z + math.cos(q)},
+        rotation = {0, rot.y + (turn or 0), 0},
     })
-
 end
 
-------------------------------------------------- dodge------------------------------------------------------------
-function dodge()
-    basePos = selectedUnitObj.getPosition()
-    baseRot = selectedUnitObj.getRotation()
-
-    local q = math.rad(baseRot.y + 50)
-    local a = 1 * math.cos(q)
-    local b = 1 * math.sin(q)
-
-    local tokenPosition = {basePos.x + b, basePos.y + 1, basePos.z + a}
-    local tokenRotation = {0, baseRot.y - 30, 0}
-
-    aimBag = getObjectFromGUID(Brain().getVar("dodgeBagGUID"))
-    aimBag.takeObject({
-        position = tokenPosition,
-        rotation = tokenRotation
-    })
-
-end
-
-------------------------------------------------- overwatch------------------------------------------------------------
-function overwatch()
-    basePos = selectedUnitObj.getPosition()
-    baseRot = selectedUnitObj.getRotation()
-
-    local q = math.rad(baseRot.y - 50)
-    local a = 1 * math.cos(q)
-    local b = 1 * math.sin(q)
-
-    local tokenPosition = {basePos.x + b, basePos.y + 1, basePos.z + a}
-    local tokenRotation = {0, baseRot.y, 0}
-
-    aimBag = getObjectFromGUID(Brain().getVar("standbyBagGUID"))
-    aimBag.takeObject({
-        position = tokenPosition,
-        rotation = tokenRotation
-    })
-
-end
-
-------------------------------------------------- surge------------------------------------------------------------
-function surge()
-    basePos = selectedUnitObj.getPosition()
-    baseRot = selectedUnitObj.getRotation()
-
-    local q = math.rad(baseRot.y - 50)
-    local a = 1 * math.cos(q)
-    local b = 1 * math.sin(q)
-
-    local tokenPosition = {basePos.x + b, basePos.y + 1, basePos.z + a}
-    local tokenRotation = {0, baseRot.y, 0}
-
-    aimBag = getObjectFromGUID(Brain().getVar("surgeBagGUID"))
-    aimBag.takeObject({
-        position = tokenPosition,
-        rotation = tokenRotation
-    })
-
-end
+function aim() takeTokenBeside("aimBagGUID", -22.5) end
+function dodge() takeTokenBeside("dodgeBagGUID", -67.5, -30) end
+function overwatch() takeTokenBeside("standbyBagGUID", 67.5) end
+function surge() takeTokenBeside("surgeBagGUID", 22.5) end
 
 
 ------------------------------------------------- attack------------------------------------------------------------
