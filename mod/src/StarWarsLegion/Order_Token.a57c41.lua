@@ -9,6 +9,12 @@ require('!/data/FlightRuler')
 -- The order token: activates the nearest unit of its type and drives its
 -- move, attack and cohesion buttons.
 
+-- Whether this token has highlighted enemy units or given their leaders
+-- buttons: only then does unhighlightEnemies reset them. Every stop of an
+-- attack used to rebuild every enemy leader's buttons twice, marked or not
+-- (and a second token of the same side wiped the first one's).
+local enemiesMarked = false
+
 function onload()
   -- LOAD VALUES
   _G.battlefieldZone = getObjectFromGUID(Brain().getVar("battlefieldZoneGUID"))
@@ -178,13 +184,11 @@ function standbyAfterLoad()
 end
 ------------------------------------------------- ACTIVATE ------------------------------------------------------------
 function activate()
+  -- getEligibleUnit reads the unit's variables when it finds one, and
+  -- resetButtons below clears the buttons first.
   getEligibleUnit()
   if selectedUnitObj then
     moveDirection = "forward"
-    self.clearButtons()
-    getSelectedUnitObjVariables()
-    setTemplateVariables()
-
     selectedUnitObj.call("setStartPos")
 
     highlightUnit(selectedUnitObj.getTable("miniGUIDs"),{0,1,0})
@@ -988,15 +992,18 @@ function moveRight()
 end
 
 ------------------------------------------------- stop UNIT ------------------------------------------------------------
-function stopUnit()
-    -- destroy templates
+-- The end of a move: the movement printed, the templates gone.
+local function finishMove()
     selectedUnitObj.call("printMovement")
     selectedUnitObj.call("setStartPos")
-    self.clearButtons()
     clearTemplates()
-    resetButtons()
     unhighlightEnemies()
     unlockAllUnits("MoveInProgress")
+end
+
+function stopUnit()
+    finishMove()
+    resetButtons()
 end
 
 -- A deleted token takes its templates with it (movement templates, the
@@ -1457,6 +1464,7 @@ function losVerdictDone(params)
 end
 
 function createAttackButton(leaderObj)
+    enemiesMarked = true
     local buttonHeight = leaderObj.getVar("height") or 2
 
     _G["attackMenu"..leaderObj.getGUID()] = function() attackMenu(leaderObj) end
@@ -1476,6 +1484,7 @@ function isMiniOnTable(mini, allUnits)
   end
 
 function createRangeButton(leaderObj)
+    enemiesMarked = true
     local allUnitsOnTable = battlefieldZone.getObjects()
     local enemyBaseSize = leaderObj.getVar("baseSize")
     local enemyMinis = leaderObj.getTable("miniGUIDs")
@@ -1523,12 +1532,15 @@ function highlightEnemies()
 end
 
 function highlightEnemy(leader)
+  enemiesMarked = true
   local enemyID = leader.getVar("unitID")
   local enemyMinis = leader.getTable("miniGUIDs")
   highlightUnit(enemyMinis, highlightTints[enemyID])
 end
 
 function unhighlightEnemies()
+  if not enemiesMarked then return end
+  enemiesMarked = false
   for _, leader in ipairs(getEnemyUnits()) do
     local enemyMinis = leader.getTable("miniGUIDs")
     unhighlightUnit(enemyMinis)
@@ -1563,8 +1575,11 @@ function endActivation()
     self.flip()
 end
 
+-- As stopAttack then standby, without building the activation's buttons
+-- that standby replaces at once.
 function resetActivation()
-    stopAttack() -- which ends with stopUnit
+    exitTargetingMode()
+    finishMove()
     standby()
 end
 
