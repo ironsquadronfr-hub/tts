@@ -1,5 +1,6 @@
 require('!/common/Math')
 require('!/RangeRulers')
+require('!/ExtendedOverlaysBridge')
 require('!/data/MovementLinks')
 require('!/Brain')
 require('!/data/FlightRuler')

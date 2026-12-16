@@ -1,0 +1,60 @@
+-- Lua source without its comments, every line kept where it was (a comment
+-- spanning lines leaves its line breaks), so an error in the copy points at
+-- the same line as in the source. Strings, long strings and long comments
+-- are recognised; an unfinished one runs to the end, as Lua reads it.
+--
+-- Why: the brain copies the order token's and the unit leader's scripts into
+-- every token and leader it spawns. A third of the order token's script was
+-- comments, copied into each token, each save and each undo snapshot.
+function stripLuaComments(src)
+  local out, n, i = {}, #src, 1
+  while i <= n do
+    -- the next character that can open a string or a comment
+    local j = string.find(src, "[%-\"'%[]", i)
+    if j == nil then
+      out[#out + 1] = string.sub(src, i)
+      break
+    end
+    if j > i then out[#out + 1] = string.sub(src, i, j - 1) end
+    local c = string.sub(src, j, j)
+    if c == "-" and string.sub(src, j + 1, j + 1) == "-" then
+      local eqs = string.match(src, "^%[(=*)%[", j + 2)
+      local stop
+      if eqs then
+        local _, e = string.find(src, "]" .. eqs .. "]", j + 4 + #eqs, true)
+        stop = e or n
+      else
+        stop = (string.find(src, "\n", j + 2, true) or n + 1) - 1
+      end
+      local _, lines = string.gsub(string.sub(src, j, stop), "\n", "")
+      out[#out + 1] = string.rep("\n", lines)
+      i = stop + 1
+    elseif c == '"' or c == "'" then
+      local k = j + 1
+      while k <= n do
+        local d = string.sub(src, k, k)
+        if d == "\\" then
+          k = k + 2
+        elseif d == c or d == "\n" then
+          break
+        else
+          k = k + 1
+        end
+      end
+      out[#out + 1] = string.sub(src, j, k)
+      i = k + 1
+    else -- "[" or a lone "-"
+      local eqs = c == "[" and string.match(src, "^%[(=*)%[", j)
+      if eqs then
+        local _, e = string.find(src, "]" .. eqs .. "]", j + 2 + #eqs, true)
+        e = e or n
+        out[#out + 1] = string.sub(src, j, e)
+        i = e + 1
+      else
+        out[#out + 1] = c
+        i = j + 1
+      end
+    end
+  end
+  return table.concat(out)
+end

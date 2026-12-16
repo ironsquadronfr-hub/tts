@@ -1,4 +1,6 @@
 require('!/RangeRulers')
+require('!/OrientedButtons')
+require('!/ExtendedOverlaysBridge')
 
 -- each token must define 'rangeKey' with key listed below
 
@@ -9,7 +11,7 @@ require('!/RangeRulers')
 -- poi = 50.8mm diameter (range 0.5 aka 3in; the POI token includes this file
 -- and replaces onLoad and createButton with its own)
 
--- The button orientation helpers live in !/RangeRulers. onRotate receives the TARGET angle
+-- The button orientation helpers live in !/OrientedButtons. onRotate receives the TARGET angle
 -- before the object reaches it, so the argument is used: the current rotation
 -- would still be the old one.
 function onRotate(spin, flip, player_color, old_spin, old_flip)

@@ -1,4 +1,5 @@
 require('!/data/MiniShared')
+require('!/common/StripComments')
 
 function buildListBuilder()
     local listBuilder = {}
@@ -87,9 +88,10 @@ function buildListBuilder()
     listBuilder.handPos.blue.pos = {8.50, 4.0, 58}
     listBuilder.handPos.blue.rot = {0,0,0}
 
-    -- The scripts every order token and unit leader gets (see !/SpawnList).
-    listBuilder.tokenScript = getObjectFromGUID("a57c41").getLuaScript()
-    listBuilder.modelMiniScript = getObjectFromGUID("99f1c8").getLuaScript()
+    -- The scripts every order token and unit leader gets (see !/SpawnList),
+    -- without their comments.
+    listBuilder.tokenScript = stripLuaComments(getObjectFromGUID("a57c41").getLuaScript())
+    listBuilder.modelMiniScript = stripLuaComments(getObjectFromGUID("99f1c8").getLuaScript())
     listBuilder.miniSharedScript = getMiniSharedScript()
     return listBuilder
 end
