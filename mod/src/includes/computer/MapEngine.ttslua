@@ -1,5 +1,6 @@
 require('!/Projector')
 require('!/ScriptedSpawn')
+require('!/GameData')
 -- The map engine of the computer: featured map lists, download, repair of
 -- dead links, unpacking, spawning piece by piece, the data cartridge, masks
 -- and the POI guide. Moved as it was from GAME_CONTROLLER.623b03 (29/11/2026);
@@ -7,28 +8,8 @@ require('!/ScriptedSpawn')
 --   ComputerMapReport(stage, ...) with stage = "unpacking", "loading" (i,
 --   total), "done", "failed" (message).
 -- Globals it uses, set by the screen's onLoad: battlefieldZone,
--- battlefieldTable, mountZone, dataDiskMount, gameData, gameController,
--- zonesGUIDs, customMapsCartridge.
-
-function enterTintData(obj, dataString, tintTable)
-    local tintString =  "{r = "..tintTable.r..", g = "..tintTable.g..", b = "..tintTable.b.."}"
-    obj = enterData(obj, dataString, tintString)
-    obj.setTable(dataString, tintTable)
-    return obj
-end
-
-function enterData(obj, dataString, newValue)
-    dataScript = obj.getLuaScript()
-    dataString = dataString .. " = "
-    local _, valueStart = string.find(dataScript, dataString)
-    local valueEnd = string.find(dataScript, "\n", valueStart)
-
-    local newDataScript = string.sub(dataScript, 1, valueStart).. newValue .. string.sub(dataScript, valueEnd)
-
-    -- Returns the new object (see !/ScriptedSpawn): a caller holding the
-    -- object itself (changeBattlefieldTint's gameData) must take it.
-    return respawnWithScript(obj, newDataScript)
-end
+-- battlefieldTable, mountZone, dataDiskMount, gameController, zonesGUIDs. The
+-- game's data object is looked up at each use (see !/GameData).
 
 function togglePoiSnap()
     Brain().call("togglePoiSnapPoints")
@@ -383,9 +364,9 @@ function prepareToSave()
     local ok, hour = pcall(os.date, "%H:%M")
     dataCartridge.setName("Table saved at " .. (ok and hour or "?"))
 
-    battlefieldTint = gameData.getTable("battlefieldTint")
+    local tint = gameDataObject().getTable("battlefieldTint")
 
-    local cartridgeScript = "battlefieldTint = {r = " .. battlefieldTint.r .. ", g = " .. battlefieldTint.g .. ", b = " .. battlefieldTint.b .. "}"
+    local cartridgeScript = "battlefieldTint = {r = " .. tint.r .. ", g = " .. tint.g .. ", b = " .. tint.b .. "}"
     dataCartridge = respawnWithScript(dataCartridge, cartridgeScript)
 end
 
@@ -1386,7 +1367,7 @@ function openCartridgeJson(json, position)
 end
 
 function changeBattlefieldTint(tint)
-    gameData = enterTintData(gameData, "battlefieldTint", tint)
+    setBattlefieldTintData(tint)
 
     local allUnits = getAllObjects()
     for _,unit in pairs(allUnits) do

@@ -1,0 +1,22 @@
+require('!/Brain')
+require('!/ScriptedSpawn')
+-- The game's data object (gameData, 6bb850) keeps the battlefield tint in its
+-- script, so that saves carry it. Writing it respawns the object (see
+-- !/ScriptedSpawn), so it is looked up by GUID at every use, never kept: two
+-- scripts write it, the computer screen and the battlefield editor, and a kept
+-- object would be the destroyed one after the other's write.
+
+function gameDataObject()
+  return getObjectFromGUID(Brain().getVar("gameDataGUID"))
+end
+
+-- Writes the tint into the object's script and into its live table.
+function setBattlefieldTintData(tint)
+  local obj = gameDataObject()
+  local script = obj.getLuaScript()
+  local _, valueStart = string.find(script, "battlefieldTint = ", 1, true)
+  local valueEnd = string.find(script, "\n", valueStart, true)
+  local value = "{r = " .. tint.r .. ", g = " .. tint.g .. ", b = " .. tint.b .. "}"
+  obj = respawnWithScript(obj, string.sub(script, 1, valueStart) .. value .. string.sub(script, valueEnd))
+  obj.setTable("battlefieldTint", tint)
+end

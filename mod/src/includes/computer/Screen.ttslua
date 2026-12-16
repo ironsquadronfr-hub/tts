@@ -78,8 +78,6 @@ function onLoad(saved)
   end
 
   -- the engines' globals (as GAME_CONTROLLER.623b03 set them)
-  gameData = getObjectFromGUID(Brain().getVar("gameDataGUID"))
-  battlefieldTint = gameData.getTable("battlefieldTint")
   gameController = Brain().getTable("gameController")
   mountZone = getObjectFromGUID(gameController.mountZoneGUID)
   battlefieldZone = getObjectFromGUID(Brain().getVar("battlefieldZoneGUID"))

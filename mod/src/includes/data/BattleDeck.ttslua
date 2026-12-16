@@ -1,5 +1,4 @@
 require('!/common/Stringx')
-require('!/Brain')
 
 local __state = {}
 
@@ -7,37 +6,11 @@ function onSave()
   return JSON.encode(__state)
 end
 
+-- A player's battle deck mount: it shows the deck's scenario, which the
+-- computer screen's MISSION tab reads with the deck itself.
 function _onLoadShared(state)
   self.interactable = false
   __state = JSON.decode(state)
-
-  self.createButton({
-    click_function = "defineBattlefield",
-    function_owner = self,
-    label          = "Battle Deck",
-    tooltip        = "Build Mission",
-    position       = {-0.5, 0.3, -1.95},
-    scale          = {0.5, 0.5, 0.5},
-    width          = 2500,
-    height         = 600,
-    font_size      = 300,
-    color          = {0.7573, 0.7573, 0.7573, 0.01},
-    font_color     = {0, 0, 0, 100},
-  })
-
-  getObjectFromGUID(__state.guids.button).createButton({
-    click_function = "defineBattlefield",
-    function_owner = self,
-    label          = "",
-    tooltip        = "Build Mission",
-    position       = {0, 0.65, 0},
-    width          = 1400,
-    height         = 1400,
-    font_size      = 1100,
-    color          = {1, 1, 1, 0.01},
-    font_color     = {1, 1, 1, 100},
-    alignment      = 3,
-  })
 
   _updateInput()
 end
@@ -65,7 +38,6 @@ function _updateInput()
     readonly       = true,
     tooltip        = "Battlefield Deck Type",
   })
-  _G.selectedScenario = __state.scenario
 end
 
 function getScenario()
@@ -86,12 +58,4 @@ function _scenarioChanged(_, _, input, editing)
     __state.scenario = stringx.titleCase(input)
     _updateInput()
   end
-end
-
-function defineBattlefield()
-  getObjectFromGUID(__state.guids.button).AssetBundle.playTriggerEffect(0)
-  -- The game controller reads both players' decks, so either mount's button
-  -- starts building the mission.
-  local game = getObjectFromGUID(Brain().getTable("gameController").objGUID)
-  game.call("buildMissionMenu")
 end
