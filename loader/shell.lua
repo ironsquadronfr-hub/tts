@@ -809,6 +809,10 @@ function pack(channel)
       clearTable(function()
         package = {channel = channel, manifest = manifest, brain = brain, ui = ui, objects = objects}
         state = {channel = channel, version = nil, fresh = true, objects = {}}
+        -- Nothing of the chooser goes into the uploaded save: it comes back
+        -- at the subscriber's first load.
+        chooserOpen = false
+        hideChooser()
         setUi({}, '')
         say('packed ' .. manifest.version .. ' (' .. channel .. '). The table is empty: upload it now with Modding > Workshop Upload.')
       end)
