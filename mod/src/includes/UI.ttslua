@@ -97,13 +97,16 @@ local function welcomeDocument(open)
   return {format = "tts-ui", version = 1, id = "legionWelcome", root = "root", nodes = nodes}
 end
 
+-- A new table opens on it (nothing saved: open), a saved game as it was
+-- left. At install the computer screen may land a frame after the brain:
+-- the window waits for it.
 function initUI(showWelcome)
   hudBuild()
-  local ui = welcomeUI()
-  if ui then
-    ui.setDocument(welcomeDocument(showWelcome), {space = "screen-fit", width = 700, height = 420})
+  local function build()
+    welcomeUI().setDocument(welcomeDocument(showWelcome), {space = "screen-fit", width = 700, height = 420})
+    hudSet("welcome", "selected", showWelcome == true)
   end
-  hudSet("welcome", "selected", showWelcome == true)
+  Wait.condition(build, function() return welcomeUI() ~= nil end, 10)
 end
 
 -- The menu's Welcome button is marked while the window is open.
