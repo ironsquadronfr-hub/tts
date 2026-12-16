@@ -16,7 +16,7 @@ export async function extractSaveFile(
   source: string,
   output: string,
 ): Promise<void> {
-  if (!fs.pathExists(source)) {
+  if (!(await fs.pathExists(source))) {
     throw new Error(`No source file "${source}".`);
   }
   const baseName = path.basename(source).split('.')[0];
@@ -31,7 +31,7 @@ export async function extractSaveFile(
   const globalXml = (await fs.pathExists(globalXmlPath))
     ? await fs.readFile(globalXmlPath, 'utf8')
     : undefined;
-  if (!fs.pathExists(output)) {
+  if (!(await fs.pathExists(output))) {
     console.info(`Creating output directory "${output}"`);
     await fs.mkdirp(output);
   } else {
@@ -78,11 +78,11 @@ export async function compileSaveFile(
   output: string,
   options?: { reload: boolean },
 ): Promise<void> {
-  if (!fs.pathExists(source)) {
+  if (!(await fs.pathExists(source))) {
     throw new Error(`No source directory "${source}".`);
   }
   const outputDir = path.dirname(output);
-  if (!fs.pathExists(outputDir)) {
+  if (!(await fs.pathExists(outputDir))) {
     console.info(`Creating output directory "${outputDir}"`);
     await fs.mkdirp(outputDir);
   } else {
@@ -91,10 +91,6 @@ export async function compileSaveFile(
     await fs.emptyDir(outputDir);
   }
   await generateFiles();
-  await buildDeckSchemaLua(
-    path.join('contrib', 'cards', 'official.json'),
-    path.join('mod', 'src', 'includes', 'generated', 'cards.ttslua'),
-  );
   console.info(`Reading "${source}"...`);
   const splitter = new expander.SplitIO();
   const saveFile = await splitter.readAndCollapse(source);
@@ -157,7 +153,7 @@ function defaultTTSHomeDir(): string {
   throw new Error(`Unsupported platform: ${platform}`);
 }
 
-export async function destroySymlink(homeDir?: string): Promise<void> {
+async function destroySymlink(homeDir?: string): Promise<void> {
   if (!homeDir) {
     homeDir = defaultTTSHomeDir();
   }

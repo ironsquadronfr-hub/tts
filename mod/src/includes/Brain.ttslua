@@ -5,7 +5,7 @@
 -- that reaches the logic from elsewhere goes through Brain(), so it works in
 -- both setups: no brain on the table means Global, as before.
 
-BRAIN_GUID = 'b7a1e0'
+BRAIN_GUID = 'b7a1e0'  -- must match loader/shell.lua (the frozen shell), build_release.py, FlyingStand.ttslua
 
 function Brain()
   return getObjectFromGUID(BRAIN_GUID) or Global

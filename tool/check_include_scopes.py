@@ -67,12 +67,15 @@ def blocks_of(lines):
     return [tuple(b) for b in out if b[2] is not None]
 
 
-def listing(luac, script):
+def listing(luac, script, full=True):
+    """The bytecode listing of script (full=False: only whether it compiles,
+    without producing the listing)."""
     with tempfile.NamedTemporaryFile('w', suffix='.lua', delete=False, encoding='utf-8') as f:
         f.write(script)
         path = f.name
     try:
-        run = subprocess.run([luac, '-l', '-l', '-p', path], capture_output=True, text=True)
+        args = [luac, '-l', '-l', '-p', path] if full else [luac, '-p', path]
+        run = subprocess.run(args, capture_output=True, text=True)
     finally:
         os.unlink(path)
     if run.returncode != 0:
@@ -181,15 +184,24 @@ def main(argv):
     if tts_luac and not shutil.which(tts_luac):
         sys.exit('check_include_scopes: TTS_LUAC=%s not found' % tts_luac)
     problems, checked, compiled = [], 0, 0
+    # The same script text recurs (copies of an object): checked once, its
+    # problems reported under each label.
+    seen = {}
     for label, script in scripts(save):
         if 'do -- scope: ' in script:
             checked += 1
-            problems.extend(check(label, script, luac))
         if tts_luac:
             compiled += 1
-            _, error = listing(shutil.which(tts_luac), script)
-            if error:
-                problems.append('%s (Lua 5.2, as TTS): %s' % (label, error))
+        if script not in seen:
+            found = []
+            if 'do -- scope: ' in script:
+                found.extend(check('{label}', script, luac))
+            if tts_luac:
+                _, error = listing(shutil.which(tts_luac), script, full=False)
+                if error:
+                    found.append('{label} (Lua 5.2, as TTS): %s' % error)
+            seen[script] = found
+        problems.extend(p.replace('{label}', label, 1) for p in seen[script])
     if tts_luac:
         print('check_include_scopes: %d scripts compiled as Lua 5.2 by %s' % (compiled, tts_luac))
     for p in problems:

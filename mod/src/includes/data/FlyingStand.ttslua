@@ -53,7 +53,7 @@ local ROTATE_LEFT = Player.Action.RotateIncrementalLeft
 local ROTATE_RIGHT = Player.Action.RotateIncrementalRight
 local atan2 = math.atan2 or math.atan
 local busy = false
-local BRAIN_GUID = "b7a1e0"  -- the mod's brain (its logic outside Global)
+local BRAIN_GUID = "b7a1e0"  -- the brain (its logic outside Global); must match Brain.ttslua
 
 -- Rotation matrices, Unity convention: R = Ry * Rx * Rz (Euler angles, degrees)
 local function matrix(e)

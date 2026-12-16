@@ -18,40 +18,23 @@ function runTool(name: string, ...args: string[]): void {
   }
 }
 
-// Validate that the contrib files are valid.
-const isWindows = process.platform === 'win32';
-
-// Validate homebrew.json and official.json files
-runTool(
-  `ajv${isWindows ? '.cmd' : ''}`,
-  '-d "./contrib/cards/*.json"',
-  '-s "./mod/schema/CardSet.json"',
-  '-r "./mod/schema/deps/**.json"',
-  '--strict',
-  '--errors=line',
-  '--changes=line',
-);
-
-// Validate any [...]Units.json files
-// These files should be formatted as a set of Ranks containing units
-runTool(
-  `ajv${isWindows ? '.cmd' : ''}`,
-  '-d "./contrib/cards/**/*Units.json"',
-  '-s "./mod/schema/UnitSet.json"',
-  '-r "./mod/schema/deps/**.json"',
-  '--strict',
-  '--errors=line',
-  '--changes=line',
-);
-
-// Validate any [...]Unit.json files
-// These files should be formatted as a single unit
-runTool(
-  `ajv${isWindows ? '.cmd' : ''}`,
-  '-d "./contrib/cards/**/*Unit.json"',
-  '-s "./mod/schema/Unit.json"',
-  '-r "./mod/schema/deps/**.json"',
-  '--strict',
-  '--errors=line',
-  '--changes=line',
-);
+// Validate that the contrib files are valid, each kind against its schema.
+const ajv = process.platform === 'win32' ? 'ajv.cmd' : 'ajv';
+for (const [data, schema] of [
+  // homebrew.json and official.json
+  ['./contrib/cards/*.json', 'CardSet'],
+  // [...]Units.json files: a set of Ranks containing units
+  ['./contrib/cards/**/*Units.json', 'UnitSet'],
+  // [...]Unit.json files: a single unit
+  ['./contrib/cards/**/*Unit.json', 'Unit'],
+]) {
+  runTool(
+    ajv,
+    `-d "${data}"`,
+    `-s "./mod/schema/${schema}.json"`,
+    '-r "./mod/schema/deps/**.json"',
+    '--strict',
+    '--errors=line',
+    '--changes=line',
+  );
+}

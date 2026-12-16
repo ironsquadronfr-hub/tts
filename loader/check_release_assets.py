@@ -25,9 +25,12 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-STORE = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/'
-QUOTED_URL = re.compile(r'(?<=")(https?://[^"\\\s]+)(?=\\?")')
-KEY_BEFORE = re.compile(r'\[\s*\\?"$')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_release as br  # noqa: E402  (the store's address and the patterns)
+
+STORE = br.ASSET_STORE
+QUOTED_URL = br.QUOTED_URL
+KEY_BEFORE = br.KEY_BEFORE
 
 # Hosts the beta may still load from, on purpose.
 ALLOWED = {
@@ -85,12 +88,14 @@ def main(argv):
     errors += ['still loaded from its old host: ' + u for u in old]
     ours = sorted(u for u in loaded if u.startswith(STORE))
     others = sorted(u for u in loaded if not u.startswith(STORE) and u not in mapping)
-    dead = []
+    dead, allowed = [], []
     for u in others:
         host = urlparse(u).netloc
         if host in ALLOWED or 'ironsquadronfr-hub/' in u:
+            allowed.append(u)
             continue
         if urlparse(u).path in ('', '/'):
+            allowed.append(u)
             continue  # a bare host, the start of an address built in code
         # Tolerated only if it is already dead: nothing left to bring home.
         code = status(u)
@@ -131,11 +136,11 @@ def main(argv):
         if not family:
             errors.append('no file in the manifest starts with: ' + prefix)
         files.update(family)
-    files = sorted(files)
+    # The veil backdrops are listed by the GitHub API at play time, not by
+    # the manifest: they are left out.
+    files = sorted(n for n in files if not n.startswith('veil-backdrops/'))
     for name in files:
         path = os.path.join(store, 'assets', name)
-        if name.startswith('veil-backdrops/'):
-            continue
         if name not in manifest:
             errors.append('not in the manifest: ' + name)
         elif not os.path.exists(path):
@@ -157,17 +162,16 @@ def main(argv):
             return name, 'served at %s bytes, manifest says %s' % (size, want)
         return name, None
     with cf.ThreadPoolExecutor(16) as ex:
-        for name, err in ex.map(served, [n for n in files if not n.startswith('veil-backdrops/')]):
+        for name, err in ex.map(served, files):
             if err:
                 errors.append(err + ': ' + name)
 
     print('%d addresses loaded from our store, %d files checked on GitHub, %d other addresses on allowed hosts' % (
-        len(ours), len(files), len(others)))
-    for u in others:
-        if u in dead:
-            print('  already dead (404), nothing to bring home: ' + u)
-        else:
-            print('  allowed: %s (%s)' % (u, ALLOWED.get(urlparse(u).netloc, 'ours or a bare host')))
+        len(ours), len(files), len(allowed)))
+    for u in allowed:
+        print('  allowed: %s (%s)' % (u, ALLOWED.get(urlparse(u).netloc, 'ours or a bare host')))
+    for u in dead:
+        print('  already dead (404), nothing to bring home: ' + u)
     if errors:
         print('%d PROBLEMS' % len(errors))
         for e in errors[:50]:

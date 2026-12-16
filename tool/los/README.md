@@ -42,6 +42,10 @@ node tool/los/live.mjs rerun           # re-run the last ATTACK with it
 node tool/los/live.mjs eval '<lua>'    # or eval @file.lua
 ```
 
+Development save only (`npm start`): in a Beta the engine runs in the brain
+object (`b7a1e0`), not in Global, so use TTS's `tts lua run --guid b7a1e0`
+there.
+
 Needs the [TTS Tools](https://marketplace.visualstudio.com/items?itemName=eunomiac.tts-tools)
 VS Code extension: its gateway owns TTS's editor ports, and `live.mjs` goes
 through the extension's MCP server, which returns Lua results. `hotload` keeps

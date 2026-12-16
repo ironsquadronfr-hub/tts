@@ -43,16 +43,17 @@ import os
 import re
 import sys
 
-BRAIN_GUID = 'b7a1e0'
+BRAIN_GUID = 'b7a1e0'  # must match shell.lua, Brain.ttslua, FlyingStand.ttslua
 SHELL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shell.lua')
 
 # A handler attribute naming a bare function reaches Global, which is now the
 # shell: point it at the brain. One that already names an object is left.
 HANDLER = re.compile(r'\b(on[A-Z]\w*)="([^"/]+)"')
 
-# The one place our store's address is written for the release. Moving the
-# store (to the SWL TTS organisation, say) means changing this line and the
-# game controller's ASSET_STORE.
+# The one place our store's address is written for the release
+# (check_release_assets.py imports it). Moving the store (to the SWL TTS
+# organisation, say) means changing this line and the game controller's
+# ASSET_STORE.
 ASSET_STORE = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/'
 STORE_PATH = 'swl-assets/main/assets/'
 
@@ -117,14 +118,11 @@ def serve_from_store(save, mapping, featured, counts):
     save['LuaScript'] = rewrite_urls(save['LuaScript'], mapping, counts)
     filled = 0
     for i, obj in enumerate(save['ObjectStates']):
-        line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
-        if REPATRIATED in line:
-            # JSON-encoded: the table goes in as the script text, then is
-            # encoded with the rest of the line.
-            obj = json.loads(line)
+        if REPATRIATED in (obj.get('LuaScript') or ''):
+            # The table goes in as script text, encoded with the rest below.
             obj['LuaScript'] = obj['LuaScript'].replace(REPATRIATED, repatriated_table(featured), 1)
-            line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
             filled += 1
+        line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
         save['ObjectStates'][i] = json.loads(rewrite_urls(line, mapping, counts))
     assert filled == 1, 'REPATRIATED_ASSETS found %d times' % filled
     for asset in save.get('CustomUIAssets') or []:
@@ -142,7 +140,7 @@ def version_store_files(save, versions, counts):
     for i, obj in enumerate(save['ObjectStates']):
         line = json.dumps(obj, ensure_ascii=False, separators=(',', ':'))
         versioned = version_files(line, versions, counts)
-        if versioned is not line:
+        if versioned != line:
             save['ObjectStates'][i] = json.loads(versioned)
     for asset in save.get('CustomUIAssets') or []:
         url = asset.get('URL') or ''

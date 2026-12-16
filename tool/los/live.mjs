@@ -10,6 +10,11 @@
 //
 // hotload keeps the last attack, so `hotload` then `rerun` retests a change on
 // the same table. Reloading the game undoes a hotload.
+//
+// It works in Global, so only on the development save (`npm start`), where
+// the engine runs in Global. In a Beta, Global is the loader's shell and the
+// engine runs in the brain object (b7a1e0): use the `tts` command line there
+// (`tts lua run --guid b7a1e0`).
 
 import { spawn } from 'child_process';
 import { existsSync, readFileSync, readdirSync } from 'fs';

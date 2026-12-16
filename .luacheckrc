@@ -88,8 +88,6 @@ end
 
 -- Set from outside by other scripts (setTable / setVar / setLuaScript).
 files["mod/src/StarWarsLegion/Order_Token.a57c41.lua"] = { globals = { "unitData" } }
-files["mod/src/StarWarsLegion/Model_Template_A.1f03c9.lua"] = { globals = { "isDeploy", "unitInfo" } }
-files["mod/src/StarWarsLegion/Model_Template_B.a486ae.lua"] = { globals = { "unitInfo" } }
 -- A unit leader's script is written by SpawnList when its army is imported.
 files["mod/src/StarWarsLegion/Unit_Leader.99f1c8.lua"] = {
   globals = {

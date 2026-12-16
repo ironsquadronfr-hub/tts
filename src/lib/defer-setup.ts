@@ -22,8 +22,9 @@ import { ObjectState, SaveState } from '@matanlurey/tts-save-files';
  * rotation and lock state per object, in dependency order.
  */
 
+// Must match CRATE_GUID in mod/src/includes/DeferredSetup.ttslua.
 export const CRATE_GUID = 'd3f3a0';
-export const CRATE_NICKNAME = 'Setup Crate';
+const CRATE_NICKNAME = 'Setup Crate';
 
 /**
  * Object types that cannot live inside a container, whatever the rules
@@ -101,9 +102,17 @@ function textsOf(objects: ObjectState[]): string[] {
   return out;
 }
 
+// One pattern per GUID: the fixpoint and the ordering ask about the same
+// GUIDs many times.
+const citePatterns = new Map<string, RegExp>();
 function citedBy(texts: string[], guid: string): boolean {
-  const quoted = new RegExp(`['"]${guid}['"]`);
-  return texts.some((t) => quoted.test(t));
+  let quoted = citePatterns.get(guid);
+  if (quoted === undefined) {
+    quoted = new RegExp(`['"]${guid}['"]`);
+    citePatterns.set(guid, quoted);
+  }
+  const pattern = quoted;
+  return texts.some((t) => pattern.test(t));
 }
 
 /**
@@ -117,6 +126,7 @@ function citedBy(texts: string[], guid: string): boolean {
 function pickDeferrable(
   roots: ObjectState[],
   globalTexts: string[],
+  excluded: Set<string>,
 ): Set<string> {
   const guids = roots.map((o) => o.GUID as string);
   const byGuid = new Map(roots.map((o) => [o.GUID as string, o]));
@@ -127,7 +137,9 @@ function pickDeferrable(
   const candidates = new Set(
     guids.filter((g) => {
       const o = byGuid.get(g) as ObjectState;
-      return !NEVER_BAGGABLE.has(o.Name) && !NEVER_DEFER.has(g);
+      return (
+        !NEVER_BAGGABLE.has(o.Name) && !NEVER_DEFER.has(g) && !excluded.has(g)
+      );
     }),
   );
 
@@ -158,18 +170,21 @@ function pickDeferrable(
  * own order, which keeps diffs readable.
  *
  * A reference cycle cannot be satisfied by any order - both objects would
- * need the other out first - so the whole cycle stays on the table.
+ * need the other out first - so the whole cycle stays on the table, removed
+ * from `deferrable` (deferSetup then recomputes the set: what the cycle
+ * names must stay too).
  */
 function orderForDeployment(
   roots: ObjectState[],
   deferrable: Set<string>,
 ): string[] {
+  const byGuid = new Map(roots.map((o) => [o.GUID as string, o]));
   const inOrder = roots
     .map((o) => o.GUID as string)
     .filter((g) => deferrable.has(g));
   const needs = new Map<string, string[]>();
   for (const g of inOrder) {
-    const texts = textsOf([roots.find((o) => o.GUID === g) as ObjectState]);
+    const texts = textsOf([byGuid.get(g) as ObjectState]);
     needs.set(
       g,
       inOrder.filter((other) => other !== g && citedBy(texts, other)),
@@ -198,7 +213,7 @@ function orderForDeployment(
       break;
     }
     // Whatever is left references itself in a loop: none of it can be
-    // deferred, and dropping it may free the rest.
+    // deferred.
     for (const g of left) {
       stuck.add(g);
       deferrable.delete(g);
@@ -220,11 +235,25 @@ export function deferSetup(save: SaveState): void {
     throw new Error(`Crate GUID ${CRATE_GUID} is already used in the save.`);
   }
 
-  const deferrable = pickDeferrable(roots, [
-    save.LuaScript || '',
-    save.XmlUI || '',
-  ]);
-  const order = orderForDeployment(roots, deferrable);
+  // A cycle left on the table stays, and so must what it names: the set is
+  // recomputed without it until no cycle is left.
+  const globalTexts = [save.LuaScript || '', save.XmlUI || ''];
+  const excluded = new Set<string>();
+  let deferrable: Set<string>;
+  let order: string[];
+  for (;;) {
+    deferrable = pickDeferrable(roots, globalTexts, excluded);
+    const picked = new Set(deferrable);
+    order = orderForDeployment(roots, deferrable);
+    if (deferrable.size === picked.size) {
+      break;
+    }
+    picked.forEach((g) => {
+      if (!deferrable.has(g)) {
+        excluded.add(g);
+      }
+    });
+  }
   const byGuid = new Map(roots.map((o) => [o.GUID as string, o]));
 
   const contained: ObjectState[] = [];
