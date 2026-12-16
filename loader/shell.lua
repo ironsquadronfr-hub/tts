@@ -22,7 +22,7 @@
 -- it is still the channel's latest, and it is what an offline table plays.
 -- A game in progress keeps the version it started with.
 
-SHELL_VERSION = 3
+SHELL_VERSION = 4
 
 -- Releases, on the same host as every other file of the mod
 -- (raw.githubusercontent.com): TTS 2.0 asks the player for network access
@@ -40,12 +40,7 @@ RELEASES = {stable = 'stable.json', beta = 'beta.json'}
 
 -- The chooser's pictures, in the asset store: they belong to the shell, so
 -- they never move.
-CHOOSER_ASSETS = {
-  {name = 'loaderChoiceStable', url = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/loader_choice_stable_v1.jpg'},
-  {name = 'loaderChoiceBeta', url = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/loader_choice_beta_v1.jpg'},
-  {name = 'loaderTab', url = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/ui_tab_v2.png'},
-  {name = 'loaderTabActive', url = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/ui_tab_active_v2.png'},
-}
+CHOOSER_ART = 'https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/'
 
 BRAIN_GUID = 'b7a1e0'
 BRAIN_POSITION = {55.2, -3.5, -1.42} -- hidden inside the computer screen
@@ -395,126 +390,93 @@ function setUi(assets, xml, done, immediate)
 end
 
 ----------------------------------------------------------------------------
--- The chooser: two halves, Stable on the left, Beta on the right. Everyone
--- sees it and sees the host's hover live (the global UI is shared), but only
--- the host's mouse counts.
+-- The chooser: a TTS 2.0 window (Visual UI) in each player's own theme, the
+-- Stable card on the left, the Beta card on the right. A window, not a full
+-- screen: the mods' screen UI is drawn over TTS's own, and the toolbars and
+-- the "Network access" button (TTS 2.0 asks there before a mod downloads
+-- anything) must stay in sight and clickable. Only the host's click counts;
+-- the guests' buttons are greyed out and their footer says why.
 
-local DIM = 0.62 -- brightness of a half at rest; 1 under the host's mouse
-local level = {loaderStable = DIM, loaderBeta = DIM}
-local target = {loaderStable = DIM, loaderBeta = DIM}
+local HINT = '{en}Nothing happens? Click "Network access" at the bottom left of your screen and allow this mod.'
+  .. '{fr}Rien ne se passe ? Cliquez sur « Network access » en bas à gauche de votre écran et autorisez ce mod.'
+local NETWORK_WAIT = '{en}TTS asks for your permission before a mod downloads anything. This mod downloads its latest'
+  .. ' version from GitHub, where the team publishes it (raw.githubusercontent.com). Click "Network access" at the'
+  .. ' bottom left of your screen, then allow it. You will only be asked once.'
+  .. '{fr}TTS demande votre accord avant qu\'un mod télécharge quoi que ce soit. Ce mod télécharge sa dernière'
+  .. ' version sur GitHub, où l\'équipe la publie (raw.githubusercontent.com). Cliquez sur « Network access » en bas'
+  .. ' à gauche de votre écran, puis autorisez-le. La question ne sera posée qu\'une fois.'
+local WAITING = '{en}The host is choosing the mod version.{fr}L\'hôte choisit la version du mod.'
 
-local function veil(v)
-  return string.format('#000000%02X', math.floor((1 - v) * 255 + 0.5))
+local function chooserCard(nodes, id, art, tagline, label, appearance)
+  nodes[id] = {component = 'tts.stack', props = {gap = 10}, style = {width = 330, align = 'center'},
+    children = {id .. 'Art', id .. 'Tag', id .. 'Btn'}}
+  nodes[id .. 'Art'] = {component = 'tts.image', props = {image = CHOOSER_ART .. art, scale = 'crop'},
+    style = {width = 330, height = 300, radius = 8}}
+  nodes[id .. 'Tag'] = {component = 'tts.text', props = {text = tagline},
+    style = {color = '$theme.secondaryText', fontSize = 15, textAlign = 'center'}}
+  nodes[id .. 'Btn'] = {component = 'tts.button', props = {label = label, appearance = appearance},
+    style = {width = 330, height = 40, fontSize = 17}, events = {activate = {callback = 'loaderChoose'}}}
 end
 
-local function chooserHalf(id, image, tagline, label)
-  return [[
-  <Panel id="]] .. id .. [[" color="#090D23" onMouseEnter="loaderEnter" onMouseExit="loaderExit" onClick="loaderChoose">
-    <Image id="]] .. id .. [[Art" image="]] .. image .. [[" width="100%" height="100%" preserveAspect="true" raycastTarget="false" color="#FFFFFF00" />
-    <Panel id="]] .. id .. [[Shade" width="100%" height="100%" raycastTarget="false" color="]] .. veil(DIM) .. [[" />
-    <Text id="]] .. id .. [[Tag" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 182" width="800" height="30"
-      fontSize="16" color="#C9D2E0">]] .. tagline .. [[</Text>
-    <Image id="]] .. id .. [[Btn" image="loaderTab" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 110" width="395" height="60" />
-    <Text id="]] .. id .. [[Label" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 110" width="395" height="60"
-      fontSize="24" fontStyle="Bold" color="#E6E8EE">]] .. label .. [[</Text>
-  </Panel>]]
+local function chooserDocument()
+  local nodes = {
+    root = {component = 'tts.window', style = {padding = 0}, children = {'content', 'footer'},
+      props = {title = '{en}Star Wars: Legion · choose the mod version{fr}Star Wars: Legion · choix de la version du mod'}},
+    content = {component = 'tts.slot', props = {name = 'content', gap = 0}, style = {padding = 16}, children = {'cards'}},
+    cards = {component = 'tts.stack', props = {direction = 'row', gap = 20}, children = {'stable', 'beta'}},
+    footer = {component = 'tts.slot', props = {name = 'footer', gap = 0}, style = {padding = 12}, children = {'hint'}},
+    hint = {component = 'tts.text', props = {text = HINT},
+      style = {color = '$theme.secondaryText', fontSize = 14, textAlign = 'center', wrap = 'wrap'}},
+  }
+  chooserCard(nodes, 'stable', 'loader_choice_stable_v1.jpg',
+    '{en}Recommended · tested by the community{fr}Recommandée · testée par la communauté',
+    '{en}Load Stable{fr}Charger la Stable', 'primary')
+  chooserCard(nodes, 'beta', 'loader_choice_beta_v1.jpg',
+    '{en}New features · help us test them{fr}Nouveautés · aidez-nous à les tester',
+    '{en}Load Beta{fr}Charger la Bêta', 'standard')
+  return {format = 'tts-ui', version = 1, id = 'loaderChooser', root = 'root', nodes = nodes}
 end
-
--- TTS 2.0 asks for network access through a small "Network access" button
--- at the bottom left of the screen, drawn under the mods' screen UI: the
--- chooser leaves a band free at the bottom so that the button shows and
--- takes clicks, and says where it is.
-CHOOSER_XML = [[
-<Panel id="loaderChooser" width="100%" height="100%" color="#00000000" raycastTarget="false">
-  <HorizontalLayout childForceExpandWidth="true" childForceExpandHeight="true" spacing="0" padding="0 0 0 72">
-]] .. chooserHalf('loaderStable', 'loaderChoiceStable', 'Recommended  ·  tested by the community', 'LOAD STABLE')
-   .. chooserHalf('loaderBeta', 'loaderChoiceBeta', 'New features  ·  help us test them', 'LOAD BETA') .. [[
-  </HorizontalLayout>
-  <Panel id="loaderNetworkHintBack" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 18" width="1040" height="38"
-    color="#090D23E6" />
-  <Text id="loaderNetworkHint" raycastTarget="false" rectAlignment="LowerCenter" offsetXY="0 22" width="1100" height="30"
-    fontSize="16" color="#C9D2E0">Nothing happens? Click "Network access" at the bottom left of your screen and allow this mod.</Text>
-  <Panel id="loaderNetworkWait" active="false" raycastTarget="false" rectAlignment="MiddleCenter" width="980" height="230"
-    color="#090D23F2" outline="#C9D2E0" outlineSize="1 1">
-    <Text raycastTarget="false" width="920" height="210" fontSize="20" color="#E6E8EE" alignment="MiddleCenter">TTS asks for your permission before a mod downloads anything.
-This mod downloads its latest version from GitHub, the site where the team publishes it: raw.githubusercontent.com
-Click "Network access" at the bottom left of your screen, then allow it.
-You will only be asked once.</Text>
-  </Panel>
-  <Text id="loaderWaiting" active="false" raycastTarget="false" rectAlignment="UpperCenter" offsetXY="0 -28" width="900" height="30"
-    fontSize="16" color="#C9D2E0">The host is choosing the mod version</Text>
-</Panel>
-]]
 
 chooserOpen = false
 NETWORK_WAIT_SECONDS = 4
 
--- How long after the chooser's first XML has loaded it is set once more and
--- the pictures fade in (see below).
-CHOOSER_REVEAL_SECONDS = 0.3
-
 function showChooser()
   chooserOpen = true
-  local assets = {}
-  for _, asset in ipairs(CHOOSER_ASSETS) do table.insert(assets, asset) end
-  -- The saved version's own images too: if the host keeps it, the mod's
-  -- UI comes up without declaring images a second time.
-  for _, asset in ipairs(state.uiAssets or {}) do table.insert(assets, asset) end
-  setUi(assets, CHOOSER_XML, function()
-    updateWaitingLine()
-    Wait.time(revealChooser, CHOOSER_REVEAL_SECONDS)
-  end)
+  setUi({}, '')
+  VisualUI.setDocument(chooserDocument(), {space = 'screen-fit', width = 760, height = 560})
+  updateWaitingLine()
   -- While the host looks at the chooser, the server is asked about the
   -- channel already ticked, and its release downloaded if needed: by the
   -- click, it is usually all in.
   local entry = prepare(state.channel)
   -- No answer after a few seconds: TTS 2.0 is most likely holding the
   -- request until the player allows network access, through a small button
-  -- easy to miss. Say why it asks, and where; gone as soon as it answers.
+  -- easy to miss. Say why it asks, and where; back to the short line as
+  -- soon as it answers.
   Wait.time(function()
     if chooserOpen and not entry.done then
-      pcall(UI.setAttribute, 'loaderNetworkWait', 'active', 'true')
+      VisualUI.setProperty('hint', 'text', NETWORK_WAIT)
       table.insert(entry.waiters, function()
-        pcall(UI.setAttribute, 'loaderNetworkWait', 'active', 'false')
+        if chooserOpen then VisualUI.setProperty('hint', 'text', HINT) end
       end)
     end
   end, NETWORK_WAIT_SECONDS)
 end
 
--- The pictures start invisible: until it has downloaded one, TTS draws a
--- white box in its place. On a player's very first load they are still
--- downloading when the XML goes up, and TTS does not redraw them when they
--- arrive, so the XML is set once more once it has loaded, and the pictures
--- fade in.
-function revealChooser()
-  if not chooserOpen then return end
-  level.loaderStable, level.loaderBeta = DIM, DIM
-  target.loaderStable, target.loaderBeta = DIM, DIM
-  UI.setXml(CHOOSER_XML)
-  Wait.condition(function()
-    updateWaitingLine()
-    for i = 1, 12 do
-      Wait.frames(function()
-        local alpha = string.format('#FFFFFF%02X', math.floor(255 * i / 12))
-        UI.setAttribute('loaderStableArt', 'color', alpha)
-        UI.setAttribute('loaderBetaArt', 'color', alpha)
-      end, i)
-    end
-  end, function() return not UI.loading end, 10)
+function hideChooser()
+  VisualUI.setDocument('')
 end
 
--- The guests' line: everyone but the host.
+-- The guests: buttons greyed out, and the footer says who is choosing.
 function updateWaitingLine()
   if not chooserOpen then return end
-  local colors = {}
   for _, player in ipairs(Player.getPlayers()) do
-    if not player.host then table.insert(colors, player.color) end
-  end
-  if #colors == 0 then
-    UI.setAttribute('loaderWaiting', 'active', 'false')
-  else
-    UI.setAttribute('loaderWaiting', 'visibility', table.concat(colors, '|'))
-    UI.setAttribute('loaderWaiting', 'active', 'true')
+    if not player.host then
+      local seat = {player_color = player.color}
+      VisualUI.setProperty('stableBtn', 'enabled', false, seat)
+      VisualUI.setProperty('betaBtn', 'enabled', false, seat)
+      VisualUI.setProperty('hint', 'text', WAITING, seat)
+    end
   end
 end
 
@@ -524,39 +486,12 @@ function onPlayerChangeColor(color)
   relayEvent('onPlayerChangeColor', color)
 end
 
-local function tween(id)
-  local from = level[id]
-  for i = 1, 8 do
-    Wait.frames(function()
-      local v = from + (target[id] - from) * i / 8
-      level[id] = v
-      UI.setAttribute(id .. 'Shade', 'color', veil(v))
-    end, i)
-  end
-end
-
-function loaderEnter(player, _, id)
-  if not player.host or not chooserOpen then return end
-  target[id] = 1
-  tween(id)
-  UI.setAttribute(id .. 'Btn', 'image', 'loaderTabActive')
-  UI.setAttribute(id .. 'Label', 'color', '#E8801A')
-  UI.setAttribute(id .. 'Tag', 'color', '#F5F6FA')
-end
-
-function loaderExit(player, _, id)
-  if not player.host or not chooserOpen then return end
-  target[id] = DIM
-  tween(id)
-  UI.setAttribute(id .. 'Btn', 'image', 'loaderTab')
-  UI.setAttribute(id .. 'Label', 'color', '#E6E8EE')
-  UI.setAttribute(id .. 'Tag', 'color', '#C9D2E0')
-end
-
-function loaderChoose(player, _, id)
+function loaderChoose(player, event)
   if not player.host or not chooserOpen then return end
   chooserOpen = false
-  state.channel = (id == 'loaderBeta') and 'beta' or 'stable'
+  state.channel = (event.id == 'betaBtn') and 'beta' or 'stable'
+  VisualUI.setProperty('stableBtn', 'enabled', false)
+  VisualUI.setProperty('betaBtn', 'enabled', false)
   say(player.steam_name .. ' chose ' .. state.channel)
   check()
 end
@@ -695,33 +630,19 @@ function installOnClearTable(manifest, brainText, uiText, objectsText)
   -- On a slow processor the veil's pictures are not ready when its XML goes
   -- up, and TTS does not redraw them when they arrive: the veil came up
   -- without its backdrop or logo (seen on a throttled Mac, 11/11/2026).
-  -- As for the chooser, the XML is set once more once it has loaded, before
-  -- anything of the mod runs and changes it.
-  -- The chooser stays on top meanwhile, its pictures shown: no bare screen
-  -- and no blank step between the click and the veil.
-  local function spawn()
-    step('spawn', function() spawnRelease(manifest, brainText, objectsText) end)
-  end
-  local assets = {}
-  for _, asset in ipairs(manifest.uiAssets or {}) do table.insert(assets, asset) end
-  for _, asset in ipairs(CHOOSER_ASSETS) do table.insert(assets, asset) end
-  local underChooser = uiText .. '\n' .. CHOOSER_XML:gsub('#FFFFFF00', '#FFFFFFFF')
-  -- Same rhythm as setUi's blank step (assets, 0.3 s, XML, loaded, XML
-  -- again), with the chooser in place of the blank: without the pause the
-  -- veil came up with no pictures, and one frame is not enough either
-  -- (11/11/2026).
+  -- So the XML is set once more once it has loaded, before anything of the
+  -- mod runs and changes it. The chooser window stays meanwhile: no bare
+  -- screen between the click and the veil.
   local function loaded(fn)
     Wait.condition(fn, function() return not UI.loading end, 10, fn)
   end
-  UI.setCustomAssets(assets)
-  UI.setXml(underChooser)
-  Wait.time(function()
-    UI.setXml(underChooser)
+  setUi(manifest.uiAssets, uiText, function()
+    UI.setXml(uiText)
     loaded(function()
-      UI.setXml(uiText)
-      loaded(spawn)
+      hideChooser()
+      step('spawn', function() spawnRelease(manifest, brainText, objectsText) end)
     end)
-  end, 0.3)
+  end)
 end
 
 -- The brain goes first, then the objects in the same frame: that is the

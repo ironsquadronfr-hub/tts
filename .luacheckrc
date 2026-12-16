@@ -49,7 +49,8 @@ stds.tts = {
     MusicPlayer = apiObject(), Notes = apiObject(), Physics = apiObject(),
     Player = apiObject(), Tables = apiObject(), Time = apiObject(),
     Timer = apiObject(), Turns = apiObject(), UI = apiObject(),
-    Vector = apiObject(), Wait = apiObject(), WebRequest = apiObject(),
+    Vector = apiObject(), VisualUI = apiObject(), Wait = apiObject(),
+    WebRequest = apiObject(),
     self = apiObject(),
   },
 }
