@@ -7,9 +7,11 @@
 -- is set before it loads.
 
 LOS_EXPOSE_FOR_TESTS = true
--- In TTS the build pastes required files in place; here Brain is not needed
--- by the geometry, so its require is satisfied with nothing.
+-- In TTS the build pastes required files in place; here Brain and the HUD
+-- are not needed by the geometry, so their requires are satisfied with
+-- nothing (hudSet does nothing).
 package.preload["!/Brain"] = function() end
+package.preload["!/Hud"] = function() hudSet = function() end end
 dofile("mod/src/includes/LineOfSight.ttslua")
 local T = LOS_TEST
 losSliceEnd = math.huge -- never yield while building meshes

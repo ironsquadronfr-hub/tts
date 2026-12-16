@@ -20,8 +20,8 @@ require('!/ShellRelay')
 -- Must be spelled onSave: unlike onload, TTS has no all-lowercase alias for it,
 -- so an onsave() is never called and the global script saves nothing at all.
 function onSave()
-  local chessClocksActive = Global.UI.getAttribute("floatingChessClockUI", "active") == "true"
-  local welcomeDialogActive = Global.UI.getAttribute("welcomeDialog", "active") == "true"
+  local chessClocksActive = chessClocksShown()
+  local welcomeDialogActive = welcomeDialogOpen()
   return JSON.encode({
     clocks = chessClocksActive,
     welcome = welcomeDialogActive,
@@ -108,11 +108,9 @@ function onload(saveData)
     end
 
     -- A save or an undo taken mid-import must not resurrect an import
-    -- banner: runtime UI state is written into saves, so force both off
-    -- here (imposed, never toggled). The count of imports in flight goes
+    -- rule: runtime UI state is written into saves, so force both off here
+    -- (imposed, never toggled). The toasts come back hidden with the HUD. The count of imports in flight goes
     -- with them, since no pump survives the reload that would clear it.
-    Global.UI.setAttribute("importProgressRed", "active", false)
-    Global.UI.setAttribute("importProgressBlue", "active", false)
     Global.UI.setAttribute("importRuleRed", "active", false)
     Global.UI.setAttribute("importRuleBlue", "active", false)
     importsInFlight = 0
@@ -782,29 +780,31 @@ function onPlayerDisconnect(player)
 end
 
 function updateClockButton()
-  -- The label is white in the XML and stays white: all three backgrounds are
-  -- dark, so the color never has to follow the state.
+  -- The HUD's banner (includes/Hud.ttslua): the theme's button while paused,
+  -- the theme's colour of the player on the clock while running, in white.
   local label, colors
   if clocks.Blue.paused and clocks.Red.paused then
     label = "Chess Clocks Paused"
-    colors = "#303030|#454545"
+    colors = "paused"
   elseif clocks.Blue.paused then
     label = "Red Player on Clock  " .. formatClockTime(clocks.Red.getValue())
-    colors = "#DF0000|#DF0000"
+    colors = "$theme.playerRed"
   else
     label = "Blue Player on Clock  " .. formatClockTime(clocks.Blue.getValue())
-    colors = "#0000DF|#0000DF"
+    colors = "$theme.playerBlue"
   end
   -- Tabletop Simulator only ever reports whole seconds. Reading once a second
   -- would slide out of step with it, showing one second twice and then
   -- skipping the next, so the banner is read often and written only when it
   -- has something new to say.
   if label ~= clockButtonLabel then
-    Global.UI.setValue("toggleClockText", label)
+    hudSet("clockButton", "label", label)
     clockButtonLabel = label
   end
   if colors ~= clockButtonColors then
-    Global.UI.setAttribute("toggleClockButton", "colors", colors)
+    local running = colors ~= "paused"
+    hudStyle("clockButton", "background", running and colors or nil)
+    hudStyle("clockButton", "color", running and "#FFFFFF" or nil)
     clockButtonColors = colors
   end
   scheduleClockButtonTick()
@@ -824,12 +824,15 @@ function scheduleClockButtonTick()
   clockButtonTick = Wait.time(updateClockButton, 0.25)
 end
 
-function toggleClockButton(player, button)
-  local color = tostring(player.color)
-  if button == "-1" then
-    toggleChessClocks(color)
-  else
-    pauseAllChessClocks(color)
+-- The banner: a left click (activate) switches the clock, a right click
+-- (pointer-up, button 1) pauses both.
+function clockButtonClicked(player)
+  toggleChessClocks(tostring(player.color))
+end
+
+function clockButtonPointer(player, event)
+  if event.value == 1 then
+    pauseAllChessClocks(tostring(player.color))
   end
 end
 

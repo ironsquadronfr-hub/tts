@@ -1,95 +1,163 @@
 require('!/Brain')
+require('!/Hud')
 
--- The welcome dialog is declared closed in the XML and opened from here. An
--- undo reloads the whole mod, so a dialog the XML declares open pops straight
--- back into the middle of a game every single time a player rewinds.
-function initUI(showWelcome)
-  buildFloatingMenu()
-  if showWelcome then
-    Wait.frames(function()
-      Global.UI.show("welcomeDialog")
-    end)
-  end
-end
+-- The welcome window: a TTS 2.0 window (Visual UI) in each player's own
+-- theme, with its tabs on the left like TTS's own Settings. An object
+-- carries one Visual UI document and the brain's is the HUD, so this one is
+-- drawn on the computer screen, whose script hands its events back here
+-- (welcomeEvent in computer/Screen.ttslua). Built closed and opened from
+-- here: an undo reloads the whole mod, and a window that came up open would
+-- pop back into the middle of a game every time a player rewinds.
 
--- The Welcome and Chess clocks buttons, drawn by TTS 2.0 itself (Visual UI)
--- so they take each player's own theme, hover and press states included,
--- like the native toolbar they sit under. Corner anchoring keeps them under
--- it at any Interface Scale (measured at 0.73, 1 and 1.5); the top bar, in
--- the middle of the screen, cannot be followed (no top-centre anchor). The
--- document belongs to this script, which gets the clicks. "selected" marks
--- the clocks button while the clocks are shown, as the toolbar marks its
--- current tool.
-local MENU_BUTTON_STATES = {
-  hovered = {borderColor = "$theme.hoverOutline", background = "$theme.quietButtonHover"},
-  pressed = {borderColor = "$theme.accent", background = "$theme.quietButtonPressed"},
-  selected = {borderColor = "$theme.accent", background = "$theme.quietButtonSelected"},
+WELCOME_SCREEN_GUID = "cc5c01"
+
+-- What's New. Newest first; [b]bold[/b] as in TTS's BB codes.
+local WELCOME_INTRO = "Welcome to Star Wars: Legion for TTS, [b]v9.0.0-beta[/b].\n\n"
+  .. "This is a [b]beta release[/b].\n\n"
+  .. "To access the stable version of the mod visit https://go.swlegion.dev/mod."
+local WELCOME_CHANGES_SINCE = "(Since last Beta)"
+local WELCOME_CHANGES = {
+  "Add: Surge arrow keys turn the selected dice first",
+  "Fix: Attack dice buttons react where they are drawn",
+  "Fix: Surge counters no longer cover their icon",
+  "Fix: Scarif map notes falling under the table",
+  "Add: Rounded corners on every card of the computer screen",
+  "Add: Deployment zones and POI shown while choosing the mission (computer, Mission)",
+  "Add: Table edges: black or worn leather over the blue glass strips (computer, Tools)",
+  "Add: Pieces out of a cartridge snap in place",
+  "Fix: Moved pieces in re-saved maps",
+  "Fix: Red errors in the chat",
+  "Fix: Old map cartridges",
+  "Add: Computer screen (map, mission, setup, score, tools)",
+  "Add: Table options for range and cohesion",
+  "Add: Chess clocks set on the computer",
+  "Fix: Advantage tokens",
+  "Add: Turn surges into crits, hits or blocks with the arrow keys of the dice trays",
+  "Fix: Legion Helper art on every card",
+  "Fix: Card names as printed",
+  "Fix: Upgrade restrictions",
+  "Fix: Battle force lists import",
+  "Fix: Lists copied from Longshanks",
+  "Fix: Grogu with IG-11",
+  "Fix: Tokens, the POI bag and the silhouette bases collide by their real shape, not a square box",
+  "Fix: Mission Dashboard",
+  "Fix: Mac Compatibility",
+  "Fix: Deployment button snaps to board edge",
+  "Add: Takras Card art compatibility",
+  "Add: New Token art",
+  "Add: Much more!",
 }
+local WELCOME_CARDS_HELP = "Add your own cards - units, upgrades and command cards - from a file in the mod's"
+  .. " cards.json format. Paste its URL below, press Load, then Create Army on your LIST BUILDER panel."
+  .. " They are lost when the mod reloads, and the file must host its own images and models."
+local WELCOME_CARDS_README = "https://github.com/swlegion/tts/blob/main/contrib/cards/README.md"
 
-local function menuButton(label, icon, callback)
-  return {
-    component = "tts.button",
-    props = {label = label, help = label, icon = icon, iconOnly = true, appearance = "quiet"},
-    style = {width = 30, height = 30, padding = 3, radius = 6, borderWidth = 1.5, borderColor = "#00000000"},
-    states = MENU_BUTTON_STATES,
-    events = {activate = {callback = callback}},
-  }
+local WELCOME_TEXT_W = 400
+
+local function welcomeUI()
+  local screen = getObjectFromGUID(WELCOME_SCREEN_GUID)
+  return screen and screen.VisualUI
 end
 
-function buildFloatingMenu()
-  self.VisualUI.setDocument({
-    format = "tts-ui", version = 1, id = "legionMenu", root = "root",
-    nodes = {
-      root = {
-        component = "tts.stack", children = {"welcome", "clocks"},
-        style = {padding = 3, radius = 8, borderWidth = 1,
-          background = "$theme.windowBackground", borderColor = "$theme.border"},
-      },
-      welcome = menuButton("{en}Welcome{fr}Accueil", "book-open-page-variant", "toggleWelcomeDialog"),
-      clocks = menuButton("{en}Chess clocks{fr}Pendules", "timer-outline", "toggleChessClockUI"),
-    },
-  }, {space = "screen", anchor = "top-left", width = 36, height = 68, x = 10, y = 410})
-end
-
-function _toggleDialog(name)
-  if Global.UI.getAttribute(name, "active") == "true" then
-    Global.UI.hide(name)
-  else
-    Global.UI.show(name)
+local function welcomeDocument(open)
+  -- Text wraps only within a set width (a percentage of the scroll does not).
+  local text = function(value, color)
+    return {component = "tts.text", props = {text = value},
+      style = {whiteSpace = "wrap", width = WELCOME_TEXT_W, color = color}}
   end
+  local nodes = {
+    root = {component = "tts.window",
+      props = {title = "{en}Welcome{fr}Accueil", tabbed = true, visible = open},
+      style = {padding = 0, height = 400}, parts = {navigation = {style = {width = 200, minWidth = 200}}},
+      events = {close = {callback = "welcomeEvent"}}, children = {"content"}},
+    content = {component = "tts.slot", props = {name = "content", gap = 0}, children = {"news", "cards"}},
+
+    news = {component = "tts.section", props = {label = "{en}What's new{fr}Nouveautés"}, children = {"newsScroll"}},
+    -- Shorter than the window's content area, and padded at the bottom: the
+    -- last line ended under the window's edge.
+    newsScroll = {component = "tts.scroll", props = {gap = 8}, style = {height = 290, paddingBottom = 16},
+      children = {"intro", "changesTitle", "changes"}},
+    intro = text(WELCOME_INTRO),
+    changesTitle = text("[b]CHANGELOG[/b]  " .. WELCOME_CHANGES_SINCE, "$theme.accent"),
+    changes = text("- " .. table.concat(WELCOME_CHANGES, "\n- ")),
+
+    cards = {component = "tts.section", props = {label = "{en}Custom cards (beta){fr}Cartes perso (bêta)"},
+      children = {"cardsBody"}},
+    cardsBody = {component = "tts.stack", props = {gap = 8},
+      children = {"cardsHelp", "sideUrl", "sideLoad", "readmeHelp", "readme"}},
+    cardsHelp = text(WELCOME_CARDS_HELP),
+    sideUrl = {component = "tts.input",
+      props = {value = "", placeholder = "URL of a cards.json file", keepValue = false},
+      events = {change = {callback = "welcomeEvent"}}},
+    sideLoad = {component = "tts.button", props = {label = "{en}Load{fr}Charger", appearance = "primary"},
+      style = {width = 120}, events = {activate = {callback = "welcomeEvent"}}},
+    readmeHelp = text("How to make one - select and copy this link:"),
+    readme = {component = "tts.input", props = {value = WELCOME_CARDS_README, keepValue = false}},
+  }
+  return {format = "tts-ui", version = 1, id = "legionWelcome", root = "root", nodes = nodes}
+end
+
+function initUI(showWelcome)
+  hudBuild()
+  local ui = welcomeUI()
+  if ui then
+    ui.setDocument(welcomeDocument(showWelcome), {space = "screen-fit", width = 700, height = 420})
+  end
+  hudSet("welcome", "selected", showWelcome == true)
+end
+
+-- The menu's Welcome button is marked while the window is open.
+local function setWelcomeOpen(open)
+  local ui = welcomeUI()
+  if ui == nil then return end
+  if open then ui.show("root") else ui.hide("root") end
+  hudSet("welcome", "selected", open)
+end
+
+function welcomeDialogOpen()
+  local ui = welcomeUI()
+  return ui ~= nil and ui.getProperty("root", "visible") == true
 end
 
 function toggleWelcomeDialog()
-  _toggleDialog("welcomeDialog")
+  setWelcomeOpen(not welcomeDialogOpen())
+end
+
+-- The welcome window's events, handed over by the computer screen:
+-- {event, id, value}.
+function welcomeEvent(params)
+  if params.event == "close" then
+    setWelcomeOpen(false)
+  elseif params.id == "sideUrl" then
+    sideLoadUrl = params.value or ""
+  elseif params.id == "sideLoad" then
+    experimentalSideLoad()
+  end
 end
 
 -- Puts the chess clocks in a known state. Restoring a saved game has to say
 -- what it wants rather than flip whatever is on screen at that moment.
 function setChessClockUI(visible)
   local scale = visible and 0.7 or 0
-  if visible then
-    Global.UI.show("floatingChessClockUI")
-  else
-    Global.UI.hide("floatingChessClockUI")
-  end
-  self.VisualUI.setProperty("clocks", "selected", visible)
+  hudSet("clockButton", "visible", visible)
+  hudSet("clocks", "selected", visible)
   getObjectFromGUID(clockGUIDs.blue).setScale({scale, scale, scale})
   getObjectFromGUID(clockGUIDs.red).setScale({scale, scale, scale})
 end
 
+function chessClocksShown()
+  return hudGet("clockButton", "visible") == true
+end
+
 function toggleChessClockUI()
-  setChessClockUI(Global.UI.getAttribute("floatingChessClockUI", "active") ~= "true")
+  setChessClockUI(not chessClocksShown())
 end
 
 -- No default: the field starts empty and the player supplies the file. This used
 -- to point at contrib/cards/homebrew.json, whose card images and models were
 -- uploaded to individual contributors' Steam cloud and are almost all gone, so
 -- one click filled the army builder with units that spawn as nothing at all.
-local sideLoadUrl = ""
-
-function sideLoadUrlChanged(_player, newValue)
-  sideLoadUrl = newValue
-end
+sideLoadUrl = ""
 
 function experimentalSideLoad()
   if sideLoadUrl == "" then
@@ -174,26 +242,4 @@ function experimentalSideLoad()
       end
     end
   end)
-end
-
--- The open tab's button is outlined in orange, the others in grey.
-local function markWelcomeTab(open)
-  for _, n in ipairs({1, 3}) do
-    local isOpen = n == open
-    Global.UI.setAttribute("welcomeTabButton" .. n, "image", isOpen and "uiTabActive" or "uiTab")
-    Global.UI.setAttribute("welcomeTabText" .. n, "color", isOpen and "#E8801A" or "#9AA0AA")
-    Global.UI.setAttribute("welcomeTabText" .. n, "fontStyle", isOpen and "Bold" or "Normal")
-  end
-end
-
-function showWelcomeTab1()
-  markWelcomeTab(1)
-  Global.UI.show("welcomeTab1")
-  Global.UI.hide("welcomeTab3")
-end
-
-function showWelcomeTab3()
-  markWelcomeTab(3)
-  Global.UI.hide("welcomeTab1")
-  Global.UI.show("welcomeTab3")
 end

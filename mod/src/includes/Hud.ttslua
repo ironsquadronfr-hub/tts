@@ -1,0 +1,132 @@
+-- The mod's heads-up display, drawn by TTS 2.0 itself (Visual UI), so it
+-- takes each player's own theme (Glass, Light, Dark or their own): the
+-- Welcome and Chess clocks buttons, the chess clocks banner, the line of
+-- sight summary, the list import toasts. One document on the brain, along the top of the screen.
+--
+-- Placement, measured 16-17/12/2026 at Interface Scale 0.73, 1 and 1.5:
+-- Visual UI anchors to the centre or a corner only, and a centre offset
+-- drifts with each player's Interface Scale (the menu went off screen at
+-- 1.5). "screen-fit" keeps the whole document on screen, so a huge upward
+-- offset pins it to the top edge at any scale; its width scales with the
+-- native top bar, centred too, so the menu stays just left of it. The empty
+-- parts of the document let the pointer through, to the table and to TTS's
+-- own toolbars.
+
+require('!/Brain')
+
+-- Half the native top bar, the gap left of it and the menu, in UI units.
+local HUD_BAR_HALF, HUD_GAP, HUD_MENU_W = 153, 12, 78
+local HUD_W, HUD_H = 600, 340
+
+-- Line colours of the line of sight, as drawn on the table.
+LOS_GREEN_COLOR, LOS_RED_COLOR = "#5BE35B", "#FF5A5A"
+
+local HUD_BUTTON_STATES = {
+  hovered = {borderColor = "$theme.hoverOutline", background = "$theme.quietButtonHover"},
+  pressed = {borderColor = "$theme.accent", background = "$theme.quietButtonPressed"},
+  -- The clocks button while the clocks are shown, as the toolbar marks its
+  -- current tool.
+  selected = {borderColor = "$theme.accent", background = "$theme.quietButtonSelected"},
+}
+
+local HUD_PANEL = {padding = 10, radius = 8, borderWidth = 1,
+  background = "$theme.windowBackground", borderColor = "$theme.border"}
+
+local function hudPanel(extra)
+  local style = {}
+  for k, v in pairs(HUD_PANEL) do style[k] = v end
+  for k, v in pairs(extra or {}) do style[k] = v end
+  return style
+end
+
+local function hudText(text, style)
+  return {component = "tts.text", props = {text = text}, style = style}
+end
+
+local function menuButton(label, icon, callback)
+  return {
+    component = "tts.button",
+    props = {label = label, help = label, icon = icon, iconOnly = true, appearance = "quiet"},
+    style = {width = 31, height = 29, padding = 3, radius = 6, borderWidth = 1.5, borderColor = "#00000000"},
+    states = HUD_BUTTON_STATES,
+    events = {activate = {callback = callback}},
+  }
+end
+
+local function importToast(id)
+  return {
+    component = "tts.stack", props = {visible = false},
+    style = hudPanel({paddingLeft = 18, paddingRight = 18}),
+    children = {id .. "Text"},
+  }
+end
+
+function hudBuild()
+  local nodes = {
+    root = {component = "tts.stack", props = {gap = 8},
+      style = {width = HUD_W, padding = 0, paddingTop = 9, align = "center"},
+      children = {"menuRow", "clockButton", "los", "toasts"}},
+
+    menuRow = {component = "tts.stack", props = {direction = "row", gap = 0},
+      style = {width = HUD_W, padding = 0, paddingLeft = HUD_W / 2 - HUD_BAR_HALF - HUD_GAP - HUD_MENU_W},
+      children = {"menu"}},
+    menu = {component = "tts.stack", props = {direction = "row", gap = 0},
+      style = hudPanel({width = HUD_MENU_W, height = 37, padding = 3}),
+      children = {"welcome", "clocks"}},
+    welcome = menuButton("{en}Welcome{fr}Accueil", "book-open-page-variant", "toggleWelcomeDialog"),
+    clocks = menuButton("{en}Chess clocks{fr}Pendules", "timer-outline", "toggleChessClockUI"),
+
+    -- The chess clocks banner, shown with the clocks: who is on the clock and
+    -- their time, in their player colour (updateClockButton). Left click
+    -- switches the clock, right click pauses both.
+    clockButton = {component = "tts.button",
+      props = {label = "Chess Clocks Paused", appearance = "standard", visible = false,
+        help = "Left click to switch player clock, right click to pause"},
+      style = {width = 300, height = 34, fontSize = 15},
+      events = {activate = {callback = "clockButtonClicked"}, ["pointer-up"] = {callback = "clockButtonPointer"}}},
+
+    -- Shown while an ATTACK's lines are up (see LineOfSight.ttslua).
+    los = {component = "tts.stack", props = {gap = 4, visible = false},
+      style = hudPanel({width = 560, paddingTop = 12, paddingBottom = 12, align = "center"}),
+      children = {"losHead", "losCover", "losModels", "losCancel"}},
+    losHead = {component = "tts.stack", props = {direction = "row", gap = 20},
+      style = {padding = 0, justify = "center"}, children = {"losTitle", "losGreen", "losRed"}},
+    losTitle = hudText("{en}LINE OF SIGHT{fr}LIGNE DE VUE",
+      {fontSize = 15, fontStyle = "bold", color = "$theme.headingText"}),
+    losGreen = hudText("", {fontSize = 15, fontStyle = "bold", color = LOS_GREEN_COLOR}),
+    losRed = hudText("", {fontSize = 15, fontStyle = "bold", color = LOS_RED_COLOR}),
+    losCover = hudText("", {fontSize = 15, fontStyle = "bold", color = "$theme.accent", textAlign = "center"}),
+    losModels = hudText("", {fontSize = 13, color = "$theme.secondaryText", textAlign = "center"}),
+    -- Shown while a verdict computes (big lists can take a while).
+    losCancel = {component = "tts.button",
+      props = {label = "{en}Cancel{fr}Annuler", appearance = "standard", visible = false},
+      style = {width = 110, height = 28, fontSize = 13}, events = {activate = {callback = "losCancelClicked"}}},
+
+    -- One toast per importing player; a hidden one takes no room, so a lone
+    -- import sits right under the line of sight summary or the menu.
+    toasts = {component = "tts.stack", props = {gap = 6}, style = {padding = 0, align = "center"},
+      children = {"importRed", "importBlue"}},
+    importRed = importToast("importRed"),
+    importRedText = hudText("", {fontSize = 15, fontStyle = "bold"}),
+    importBlue = importToast("importBlue"),
+    importBlueText = hudText("", {fontSize = 15, fontStyle = "bold"}),
+  }
+  self.VisualUI.setDocument({format = "tts-ui", version = 1, id = "legionHud", root = "root", nodes = nodes},
+    {space = "screen-fit", anchor = "center", width = HUD_W, height = HUD_H, x = 0, y = -5000})
+end
+
+-- From any script: one property, or one style, of the HUD, quietly (a table
+-- loading before the brain has drawn it must not break). A nil style goes
+-- back to the theme's.
+function hudSet(id, name, value)
+  pcall(function() Brain().VisualUI.setProperty(id, name, value) end)
+end
+
+function hudStyle(id, name, value)
+  pcall(function() Brain().VisualUI.setStyle(id, name, value) end)
+end
+
+function hudGet(id, name)
+  local ok, value = pcall(function() return Brain().VisualUI.getProperty(id, name) end)
+  return ok and value or nil
+end

@@ -1,5 +1,6 @@
 require('!/common/Tablex')
 require('!/Brain')
+require('!/Hud')
 require('!/ScriptedSpawn')
 require('!/data/Silhouette')
 
@@ -658,20 +659,20 @@ function initListSpawner(params)
     -- count of imports in flight lives on the brain, where both can see it.
     local suffix = color:lower() == "red" and "Red" or "Blue"
     local other = suffix == "Red" and "Blue" or "Red"
-    local panelId = "importProgress" .. suffix
-    local textId = "importProgressText" .. suffix
+    -- The toasts are the HUD's (includes/Hud.ttslua); the rules stay in the
+    -- Global XML, along the top edge.
+    local panelId = "import" .. suffix
+    local textId = "import" .. suffix .. "Text"
     local ruleId = "importRule" .. suffix
     local fillId = "importRuleFill" .. suffix
-    local otherPanelId = "importProgress" .. other
     local otherRuleId = "importRule" .. other
 
-    -- The toast and its rule take the top slot when they are the only ones
-    -- up, and the one underneath when the other player is already
-    -- importing. Slots go by arrival rather than by colour: pinned to a
-    -- colour, a lone blue import hung its rule six pixels below the top
-    -- edge and its toast eighty below its own, under empty screen.
+    -- The rule takes the top slot when it is the only one up, and the one
+    -- underneath when the other player is already importing. Slots go by
+    -- arrival rather than by colour: pinned to a colour, a lone blue import
+    -- hung its rule six pixels below the top edge, under empty screen. The
+    -- toasts need no slot: a hidden one takes no room in the HUD.
     local function takeSlot(top)
-      Global.UI.setAttribute(panelId, "offsetXY", top and "0 -28" or "0 -108")
       Global.UI.setAttribute(ruleId, "offsetXY", top and "0 0" or "0 -6")
     end
 
@@ -685,13 +686,12 @@ function initListSpawner(params)
     end
 
     local function closeImport()
-      Global.UI.setAttribute(panelId, "active", false)
+      hudSet(panelId, "visible", false)
       Global.UI.setAttribute(ruleId, "active", false)
       if __importInFlight then
         __importInFlight = false
         -- An import left running alone slides up into the top slot.
         if countImports(-1) > 0 then
-          Global.UI.setAttribute(otherPanelId, "offsetXY", "0 -28")
           Global.UI.setAttribute(otherRuleId, "offsetXY", "0 0")
         end
       end
@@ -703,8 +703,8 @@ function initListSpawner(params)
     -- progress rule fills unit by unit, tinted the importing player's color.
     local banner = "IMPORTING " .. color:upper() .. " LIST"
     Global.UI.setAttribute(fillId, "width", "0%")
-    Global.UI.setValue(textId, banner)
-    Global.UI.setAttribute(panelId, "active", true)
+    hudSet(textId, "text", banner)
+    hudSet(panelId, "visible", true)
     Global.UI.setAttribute(ruleId, "active", true)
 
     -- `jobs` is the fine-grained queue the current unit expands into;
@@ -751,10 +751,7 @@ function initListSpawner(params)
     local totalUnits = #listData.units
     for i, unit in ipairs(listData.units) do
       table.insert(tasks, function()
-        Global.UI.setValue(
-          textId,
-          banner .. "  -  UNIT " .. i .. "/" .. totalUnits
-        )
+        hudSet(textId, "text", banner .. "  -  UNIT " .. i .. "/" .. totalUnits)
         Global.UI.setAttribute(
           fillId,
           "width",

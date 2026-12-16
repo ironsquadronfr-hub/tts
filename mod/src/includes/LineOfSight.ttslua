@@ -17,6 +17,7 @@
 -- (Physics.cast).
 
 require('!/Brain')
+require('!/Hud')
 
 -- Time budget per frame for a verdict the players are waiting on.
 local LOS_FRAME_BUDGET = 0.02
@@ -1044,24 +1045,23 @@ function losOnObjectPlaced(obj)
   end
 end
 
+-- The summary is the HUD's line of sight panel (includes/Hud.ttslua).
 local function losSummaryHide()
-  pcall(function() Global.UI.setAttribute("losSummary", "active", "false") end)
+  hudSet("los", "visible", false)
 end
 
 local function losCancelButton(shown)
-  pcall(function() Global.UI.setAttribute("losCancelButton", "active", shown and "true" or "false") end)
+  hudSet("losCancel", "visible", shown)
 end
 
 -- The panel comes up as soon as an attack starts, saying it is working, with a
 -- button to stop it: on big lists a verdict takes a while.
 local function losSummaryCalculating()
-  pcall(function()
-    Global.UI.setValue("losGreenCount", "")
-    Global.UI.setValue("losRedCount", "")
-    Global.UI.setValue("losCover", "Calculating line of sight...")
-    Global.UI.setValue("losModelCounts", "")
-    Global.UI.setAttribute("losSummary", "active", "true")
-  end)
+  hudSet("losGreen", "text", "")
+  hudSet("losRed", "text", "")
+  hudSet("losCover", "text", "Calculating line of sight...")
+  hudSet("losModels", "text", "")
+  hudSet("los", "visible", true)
   losCancelButton(true)
 end
 
@@ -1140,13 +1140,11 @@ function losStartVerdict(request)
 end
 
 local function losSummaryShow(green, red, coverText, modelText)
-  pcall(function()
-    Global.UI.setValue("losGreenCount", green .. " GREEN")
-    Global.UI.setValue("losRedCount", red .. " RED")
-    Global.UI.setValue("losCover", coverText)
-    Global.UI.setValue("losModelCounts", modelText)
-    Global.UI.setAttribute("losSummary", "active", "true")
-  end)
+  hudSet("losGreen", "text", green .. " GREEN")
+  hudSet("losRed", "text", red .. " RED")
+  hudSet("losCover", "text", coverText)
+  hudSet("losModels", "text", modelText)
+  hudSet("los", "visible", true)
 end
 
 -- Stops any verdict in progress and clears its lines, rings and summary, when

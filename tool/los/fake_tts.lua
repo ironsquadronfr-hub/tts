@@ -65,6 +65,8 @@ function fake.install(meshFiles, cardsSchema)
   CardsSchema = cardsSchema
   -- The engine runs in the brain and requires it; the panel is Global's UI.
   package.preload["!/Brain"] = function() end
+  package.preload["!/Hud"] = function() end
+  hudSet = function() end
   Brain = function() return {} end
   Global = {
     setVectorLines = function(lines) fake.lines = lines end,

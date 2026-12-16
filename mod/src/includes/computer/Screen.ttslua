@@ -29,6 +29,13 @@ COMPUTER_ASSETS = {
   "card_soft_tl", "card_soft_tr", "card_soft_br", "card_soft_bl",
 }
 
+-- The welcome window is drawn on this object (an object carries one Visual
+-- UI document, and the brain's is the HUD): its events go to the brain,
+-- which builds it (includes/UI.ttslua).
+function welcomeEvent(_player, event)
+  Brain().call("welcomeEvent", {event = event.event, id = event.id, value = event.value})
+end
+
 -- The state of the table, saved with it.
 flow = nil
 game = nil

@@ -192,7 +192,7 @@ end
 local function clocksModel()
   if not view.clocks then return nil end
   return {Blue = clockValue("Blue"), Red = clockValue("Red"),
-    shown = UI.getAttribute("floatingChessClockUI", "active") == "true"}
+    shown = Brain().call("chessClocksShown") == true}
 end
 
 -- TABLE AMBIENCE: a map's dust, fog, mist and "[Ambience]" effects, shown or hidden.
