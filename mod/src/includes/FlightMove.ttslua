@@ -138,10 +138,9 @@ local function boxTop(x, z, fromY, width, length, yaw, counts)
 end
 
 -- Under the footprint, everything but the move's own tools and skip.
-local TOOLS = {["Flight Ruler"] = true, ["Flight Line"] = true, ["Maximum Move"] = true}
 local function surfaceUnder(x, z, fromY, skip, width, length, yaw)
   return boxTop(x, z, fromY, width, length, yaw, function(o)
-    return not skip[o] and not TOOLS[o.getName()]
+    return not skip[o] and not templateInfo.flyingStand.tools[o.getName()]
   end)
 end
 
@@ -155,14 +154,14 @@ local RULER_WIDTH = 0.4        -- the ruler's model is 0.33" wide
 -- the rest. skip: the stand and its detached prongs, which have a collider
 -- once detached (measured): counted, the held stand climbed its own prongs
 -- frame after frame, springing up the height of its stem (seen by Martin).
-local PRONG_SPAN, PRONG_WIDTH = 8.3, 0.55
 -- otherYaw: the physical twins, which turn with a held stand (one more pair
 -- of boxes), else nil.
 local function standGround(x, z, fromY, skip, prongYaw, otherYaw)
   local best
   for _, yaw in ipairs({prongYaw, otherYaw}) do
     for _, d in ipairs({0, 90}) do
-      local g = surfaceUnder(x, z, fromY, skip, PRONG_WIDTH, PRONG_SPAN, yaw + d)
+      local fs = templateInfo.flyingStand
+      local g = surfaceUnder(x, z, fromY, skip, fs.prongWidth, fs.prongSpan, yaw + d)
       if g ~= nil and (best == nil or g > best) then best = g end
     end
   end
@@ -373,10 +372,9 @@ end
 
 -- One step of a held stand: on the line (the grab point's offset kept),
 -- turned along it from the pick up on (or as it stood, back at the start),
--- its prongs under it at their own heading, HOLD_LIFT above what lies under
+-- its prongs under it at their own heading, holdLift above what lies under
 -- its prongs, visual and physical (not above the pointer: the pointer
 -- crossing the ruler or a piece of terrain made it hop, seen by Martin).
-local HOLD_LIFT = 1
 local function followStand(h, p)
   local yaw = flightRulerYaw(h.ruler)
   local x, z, atStart = flightStandSnap(h.w.bx, h.w.bz, yaw, p.x + h.dx, p.z + h.dz, h.lo)
@@ -385,7 +383,7 @@ local function followStand(h, p)
   local prongYaw = held and held.prongYaw or 0
   local physYaw = held and (prongYaw - (held.offset or 0) + rotY - held.standRotY) or nil
   local ground = standGround(x, z, math.max(p.y, h.w.y), h.skip, prongYaw, physYaw)
-  local at = {x, (ground or p.y) + HOLD_LIFT, z}
+  local at = {x, (ground or p.y) + templateInfo.flyingStand.holdLift, z}
   h.obj.setPosition(at)
   h.obj.setRotation({0, rotY, 0})
   if held then placeProngs(held.visual, at) end
@@ -395,11 +393,10 @@ end
 -- A stand grabbed by its prongs (pointer beyond the hub's edge, the stand
 -- script's own rule, see socle_volant.lua grabProngs) turns its prongs and
 -- does not move: the flying move leaves it alone, pick up and drop.
-local HUB_RADIUS = 1.05
 local prongGrab = {}
 local function grabsProngs(color, stand)
   local ptr, p = Player[color].getPointerPosition(), stand.getPosition()
-  return ptr ~= nil and (ptr.x - p.x) ^ 2 + (ptr.z - p.z) ^ 2 > HUB_RADIUS ^ 2
+  return ptr ~= nil and (ptr.x - p.x) ^ 2 + (ptr.z - p.z) ^ 2 > templateInfo.flyingStand.hubRadius ^ 2
 end
 
 -- Hook (!/MoveTemplates, on pick up): what to drive for this object, or nil.

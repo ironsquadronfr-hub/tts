@@ -239,6 +239,18 @@ function onload(saveData)
       snail = 3.93701
     }
 
+    -- The flying vehicle stand (Fliers), in inches: read by the brain's
+    -- flying move (!/FlightMove) and by the stand's own script, through
+    -- Brain().getTable("templateInfo") like the order tokens.
+    templateInfo.flyingStand = {
+      hubRadius = 1.05,   -- hub edge (25.4 mm) + 5 %
+      prongSpan = 8.3,    -- tip to tip across the hub
+      prongWidth = 0.55,
+      holdLift = 1,       -- how high a held stand rides above what lies under it
+      -- the flying move's own objects, never taken for ground under the stand
+      tools = {["Flight Ruler"] = true, ["Flight Line"] = true, ["Maximum Move"] = true},
+    }
+
     templateInfo.silhouetteHeight = {
       small = 1.65,
       notched = 2.707,

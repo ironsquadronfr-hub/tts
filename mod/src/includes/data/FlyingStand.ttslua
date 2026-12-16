@@ -42,7 +42,6 @@ FLYING_STAND_SCRIPT = [==[
 --     (see syncLockButton).
 -- The prongs never end inside a piece of terrain (see liftOverTerrain).
 
-local HUB_RADIUS = 1.05      -- inches: hub edge (25.4 mm) + 5 %
 local STEP = 15              -- degrees per A/E
 local TOPPLED = 60           -- degrees
 local CHECK_EVERY = 1        -- seconds, self-righting check
@@ -55,6 +54,18 @@ local ROTATE_RIGHT = Player.Action.RotateIncrementalRight
 local atan2 = math.atan2 or math.atan
 local busy = false
 local BRAIN_GUID = "b7a1e0"  -- the brain (its logic outside Global); must match Brain.ttslua
+
+-- The stand's measures (hub radius, prongs, hold lift, the flying move's
+-- tools), kept with the other bases' in the brain's templateInfo and shared
+-- with its flying move (!/FlightMove): read from there, like the order tokens.
+local standMeasures = nil
+local function measures()
+  if standMeasures == nil then
+    local brain = getObjectFromGUID(BRAIN_GUID) or Global
+    standMeasures = brain.getTable("templateInfo").flyingStand
+  end
+  return standMeasures
+end
 
 -- Rotation matrices, Unity convention: R = Ry * Rx * Rz (Euler angles, degrees)
 local function matrix(e)
@@ -144,17 +155,16 @@ end
 -- yaw, flat), the stand, its detached prongs (skip) and the flying move's
 -- tools aside. A Physics.cast box meets each object at its highest point
 -- under the footprint (measured). nil if nothing.
-local TOOLS = { ["Flight Ruler"] = true, ["Flight Line"] = true, ["Maximum Move"] = true }
-local PRONG_SPAN, PRONG_WIDTH = 8.3, 0.55
 local function groundUnderProngs(pos, yawDeg, skip)
   local best
+  local m = measures()
   for _, d in ipairs({ 0, 90 }) do
     for _, hit in ipairs(Physics.cast({
       origin = { pos.x, pos.y + 10, pos.z }, direction = { 0, -1, 0 }, type = 3,
-      size = { PRONG_WIDTH, 0.02, PRONG_SPAN }, orientation = { 0, yawDeg + d, 0 }, max_distance = 60,
+      size = { m.prongWidth, 0.02, m.prongSpan }, orientation = { 0, yawDeg + d, 0 }, max_distance = 60,
     }) or {}) do
       local o = hit.hit_object
-      if o ~= nil and hit.distance > 0 and o ~= self and not skip[o] and not TOOLS[o.getName()] then
+      if o ~= nil and hit.distance > 0 and o ~= self and not skip[o] and not m.tools[o.getName()] then
         if best == nil or hit.point.y > best then best = hit.point.y end
       end
     end
@@ -456,7 +466,7 @@ end
 local function grabProngs(color)
   if busy or grab then return end
   local ptr, p = Player[color].getPointerPosition(), self.getPosition()
-  if not ptr or (ptr.x - p.x) ^ 2 + (ptr.z - p.z) ^ 2 <= HUB_RADIUS ^ 2 then return end
+  if not ptr or (ptr.x - p.x) ^ 2 + (ptr.z - p.z) ^ 2 <= measures().hubRadius ^ 2 then return end
   -- held upright, like a mini picked up (Martin): its prongs' headings are
   -- read in its own frame, tilted or not, and laid in the upright one
   local Rtilt = matrix(self.getRotation())
@@ -477,18 +487,17 @@ end
 local HELD_STEP = 5
 local hold = nil
 
--- Held, the stand rides HOLD_LIFT above what lies under its prongs, set
+-- Held, the stand rides holdLift above what lies under its prongs, set
 -- here every frame: TTS lifts a held object over what is under it, and the
 -- detached visual prongs (they have a collider, measured) were under it: it
 -- climbed them frame after frame (seen by Martin).
-local HOLD_LIFT = 1
 local function holdStep()
   local h = hold
   if h == nil or self.held_by_color == nil then return end
   local p = self.getPosition()
   local g = h.items[1] and groundUnderProngs(p, flatYaw() + h.items[1].h + h.offset, h.skip)
   if g ~= nil then
-    p = Vector(p.x, g + HOLD_LIFT, p.z)
+    p = Vector(p.x, g + measures().holdLift, p.z)
     self.setPosition(p)
     self.setVelocity({ 0, 0, 0 })
   end
@@ -569,7 +578,7 @@ function onPlayerAction(player, action, targets)
     return false
   end
   local ptr, p = player.getPointerPosition(), self.getPosition()
-  if ptr and (ptr.x - p.x) ^ 2 + (ptr.z - p.z) ^ 2 > HUB_RADIUS ^ 2 then
+  if ptr and (ptr.x - p.x) ^ 2 + (ptr.z - p.z) ^ 2 > measures().hubRadius ^ 2 then
     turn(0, dir * STEP)
   else
     turn(dir * STEP, 0)
