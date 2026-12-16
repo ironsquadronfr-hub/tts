@@ -267,10 +267,12 @@ function tableToolRulesPage(obj, color)
   press(obj)
   local index = string.match(obj.getGMNotes() or "", "^rules%-page%-(%d+)$")
   local wanted = index and ("rules-lectern-" .. index)
-  for _, o in ipairs(getAllObjects()) do
-    if wanted ~= nil and o.getGMNotes() == wanted then
-      tableToolGoToPage(o, color)
-      return
+  if wanted ~= nil then
+    for _, o in ipairs(getAllObjects()) do
+      if o.getGMNotes() == wanted then
+        tableToolGoToPage(o, color)
+        return
+      end
     end
   end
   broadcastToColor("The lectern for this button is missing.", color, {1, 0.5, 0.5})
@@ -383,7 +385,7 @@ local EQUIP = {
   end,
   returnTokens = function(obj)
     button(obj, "tableToolReturnTokens", PLATE, {label = "",
-      tooltip = "Return all Aim, Dodge, Standby and Command Tokens to the respective Players"})
+      tooltip = "Return all Aim, Dodge, Standby, Surge, Smoke, Observation and Command Tokens to the respective Players"})
     obj.setColorTint({0.7, 0, 0})
   end,
   removeSuppression = function(obj)

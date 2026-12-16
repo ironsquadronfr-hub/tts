@@ -5,10 +5,11 @@ require('!/RangeRulers')
 -- Token keys in RangeRulers Table
 -- smokeToken = 18.8mm diameter (range 1)
 -- token = 25.1mm diameter (range 1)
--- poi = 50.8mm diameter (range 0.5 aka 3in)
+-- tokenRangeTwo = 25.1mm diameter (range 2)
+-- poi = 50.8mm diameter (range 0.5 aka 3in; the POI token includes this file
+-- and replaces onLoad and createButton with its own)
 
--- The button orientation helpers live in !/RangeRulers, shared with the POI
--- token, which does not use this include. onRotate receives the TARGET angle
+-- The button orientation helpers live in !/RangeRulers. onRotate receives the TARGET angle
 -- before the object reaches it, so the argument is used: the current rotation
 -- would still be the old one.
 function onRotate(spin, flip, player_color, old_spin, old_flip)

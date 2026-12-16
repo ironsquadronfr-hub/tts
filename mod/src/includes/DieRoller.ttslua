@@ -1,6 +1,9 @@
 require('!/Brain')
 require('!/ScriptedSpawn')
 
+-- Each infinite dice bag's die, read once (see spawnDie).
+local dieTemplates = {}
+
 function onLoadShared(_colorSide)
   self.interactable = false
   colorSide = _colorSide
@@ -181,7 +184,13 @@ function rollDie(callbackParams)
       partialRoll = toRoll
     end
   end
-  if toRoll then
+  -- Nothing to roll yet (no die spawned since the load): without this the
+  -- roller stayed "rolling" until a reload, ROLL and the surge keys dead.
+  if not toRoll then
+    isRolling = false
+    return
+  end
+  do
     local rolled = 0
     for _, obj in pairs(toRoll) do
       if obj then
@@ -378,17 +387,22 @@ function spawnDie(dieColor,dieType)
         diceRot = {270.00, 358.92, 0.00}
     end
 
+    -- A destroyed die tells this roller to recount. (It used to copy the
+    -- brain's whole dieRollerInfo table to find this roller's GUID.)
     local dieScript =
         "function onDestroy() " ..
-        "  dieRollerInfo = (getObjectFromGUID('" .. BRAIN_GUID .. "') or Global).getTable('dieRollerInfo')\n" ..
-        "  dieRoller = getObjectFromGUID(dieRollerInfo."..colorSide.."DieRollerGUID)\n" ..
-        "  dieRoller.call('updateDieCountDisplay', {guid = self.getGUID()})\n" ..
+        "  local roller = getObjectFromGUID('" .. self.getGUID() .. "')\n" ..
+        "  if roller then roller.call('updateDieCountDisplay', {guid = self.getGUID()}) end\n" ..
         "end"
     -- The die is spawned with its script already in its data (see
     -- !/ScriptedSpawn). The dice bags are infinite: their template is read
-    -- and spawned once, instead of taking a die and spawning it again.
+    -- once per bag and spawned, instead of taking a die and spawning it again.
     local newDice
-    local template = dieBag.type == "Infinite" and (dieBag.getData().ContainedObjects or {})[1]
+    local bagKey = dieColor .. dieType
+    if dieTemplates[bagKey] == nil and dieBag.type == "Infinite" then
+      dieTemplates[bagKey] = (dieBag.getData().ContainedObjects or {})[1] or false
+    end
+    local template = dieTemplates[bagKey]
     if template then
       template.GUID = nil
       template.Transform.posX, template.Transform.posY, template.Transform.posZ = pos.x, pos.y, pos.z

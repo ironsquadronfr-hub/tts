@@ -43,7 +43,7 @@
         "Type": 2
       }
     },
-    "LuaScript": "#include ./Custom_Dice.9d9f91.lua",
+    "LuaScript": "",
     "LuaScriptState": "",
     "XmlUI": "",
     "RotationValues": [
