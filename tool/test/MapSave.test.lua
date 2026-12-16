@@ -13,6 +13,8 @@ local amb = assert(src:match("(function isMapAmbience.-\nend)\n"), "isMapAmbienc
 assert(load(amb))()
 local trim = assert(src:match("(TABLE_TRIM_NAME = .-function isTableTrim.-\nend)\n"), "isTableTrim not found")
 assert(load(trim))()
+local piece = assert(src:match("(local function scriptVector.-\nfunction mapPieceData.-\nend)\n"), "mapPieceData not found")
+assert(load(piece))()
 
 local failures = 0
 local function test(name, f)
@@ -61,6 +63,36 @@ test("the table's leather is not part of the map", function()
   assert(not isTableTrim(named("Table Trim")))
   assert(not isTableTrim(named("TABLE")))
   assert(not isTableTrim(nil))
+end)
+
+-- A map load spawns each piece from the cartridge's data, where its script
+-- says, with the script it keeps (see mapPieceData).
+local function placed(script, extra)
+  local p = {LuaScript = script, Transform = {posX = 100, posY = 100, posZ = 100, rotX = 0, rotY = 0, rotZ = 0}}
+  for k, v in pairs(extra or {}) do p[k] = v end
+  return mapPieceData(p)
+end
+
+test("a piece goes where its script says, the last place winning as Lua", function()
+  local p = placed("position = {x = 1, y = 1, z = 1}\nrotation = {x = 0, y = 0, z = 0}\n"
+    .. "position = {x = 7.5, y = 8, z = -9}\nrotation = {x = 0, y = 45, z = 1.47594300869969E-05}")
+  local t = p.Transform
+  assert(t.posX == 7.5 and t.posY == 8 and t.posZ == -9, "position")
+  assert(t.rotY == 45 and t.rotZ == 1.47594300869969E-05, "rotation")
+  assert(p.LuaScript == "", "an unscripted piece keeps no script")
+end)
+
+test("a piece marked scripted keeps its script; the battlefield gets its own", function()
+  local own = "position = {4, 5.5, -6}\nrotation = {0, 180, 0}\nscripted = true\nfunction onLoad() end"
+  local p = placed(own)
+  assert(p.LuaScript == own and p.Transform.posY == 5.5 and p.Transform.rotY == 180)
+  local b = placed("position = {x = 0, y = 1, z = 0}\nrotation = {x = 0, y = 0, z = 0}", {Nickname = "BATTLEFIELD"})
+  assert(b.LuaScript == "function onload() self.interactable = false end" and b.Locked == true)
+end)
+
+test("a piece without a script keeps the map file's place; a notecard is locked", function()
+  local n = placed("", {Name = "Notecard", Locked = false})
+  assert(n.Transform.posX == 100 and n.Locked == true)
 end)
 
 if failures > 0 then os.exit(1) end

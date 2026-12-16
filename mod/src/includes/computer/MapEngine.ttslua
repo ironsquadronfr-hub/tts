@@ -129,7 +129,7 @@ end
 
 -- Spawning the whole cartridge in one frame freezes the table for seconds
 -- (same failure mode as the list import): pump one object per frame instead,
--- with progress on the screen. onDone runs once the cartridge is drained -
+-- with progress on the screen. onDone runs once every piece is spawned -
 -- callers that destroy the cartridge must do it there, not right after this
 -- call returns.
 mapDeployGeneration = 0
@@ -160,81 +160,86 @@ function mapRuleHide()
   pcall(function() UI.setAttribute("progressRule", "active", "false") end)
 end
 
+-- A vector a piece's script sets ("position = {x = .., y = .., z = ..}" or
+-- "{.., .., ..}", as map saves write it), or nil. The last one, as running
+-- the script would: pieces of the Workshop's map packs carry four or five.
+local function scriptVector(script, name)
+    local body
+    for found in ("\n" .. script):gmatch("\n" .. name .. "%s*=%s*(%b{})") do body = found end
+    if body == nil then return nil end
+    local x = body:match("x%s*=%s*([^,}%s]+)")
+    local y = body:match("y%s*=%s*([^,}%s]+)")
+    local z = body:match("z%s*=%s*([^,}%s]+)")
+    if x == nil then
+        x, y, z = body:match("^{%s*([^,]+),%s*([^,]+),%s*([^,}]+)%s*}$")
+    end
+    x, y, z = tonumber(x), tonumber(y), tonumber(z)
+    if x and y and z then return {x = x, y = y, z = z} end
+    return nil
+end
+
+-- One piece of a cartridge, as it is spawned on the battlefield: where its
+-- script says (the map file's own transform for a piece without one, such as
+-- Scarif Landing's notecard), and with the script it keeps. An unscripted
+-- piece keeps none: a scripted object costs 30-45 ms more to appear on a Mac
+-- (four times that on a PC) at every reload and Ctrl+Z. A piece marked
+-- "scripted = true" keeps its own; the battlefield gets the one that keeps it
+-- out of reach. A notecard is locked: it is the one piece map files leave
+-- loose, and it fell through the battlefield (measured 05/12/2026).
+function mapPieceData(piece)
+    local script = piece.LuaScript or ""
+    local t = piece.Transform or {}
+    local pos, rot = scriptVector(script, "position"), scriptVector(script, "rotation")
+    if pos then t.posX, t.posY, t.posZ = pos.x, pos.y, pos.z end
+    if rot then t.rotX, t.rotY, t.rotZ = rot.x, rot.y, rot.z end
+    piece.Transform = t
+    if not ("\n" .. script .. "\n"):find("\nscripted = true%s*\n") then
+        piece.LuaScript = ""
+    end
+    if piece.Nickname == "BATTLEFIELD" then
+        piece.LuaScript = "function onload() self.interactable = false end"
+        piece.Locked = true
+    end
+    if piece.Name == "Notecard" then piece.Locked = true end
+    return piece
+end
+
+-- Lays a cartridge's map out: each piece is spawned from the cartridge's
+-- data, in place and with its final script, one per frame. Taking each piece
+-- out of the bag and placing it, then respawning it without its placement
+-- script, made two objects of every piece. The cartridge is left full: both
+-- callers destroy it in onDone.
 function spawnMapFromCartridge(selectedCartridge, onDone)
     clearZones()
     changeBattlefieldTint(selectedCartridge.getTable("battlefieldTint"))
-    -- the pieces this load takes out are placed by it, not as pulled by hand
-    local drainedGUID = selectedCartridge.getGUID()
-    cartridgesBeingDrained[drainedGUID] = true
     mapDeployGeneration = mapDeployGeneration + 1
     local generation = mapDeployGeneration
-    -- getQuantity, not #getObjects(): a bag just spawned already knows how
-    -- many pieces it holds but may not list them yet (getObjects logs an
-    -- error and returns nil for a moment; measured 29/11/2026).
-    local total = selectedCartridge.getQuantity()
-    if type(total) ~= "number" or total < 0 then
-      total = #(selectedCartridge.getObjects() or {})
-    end
-    local i = 0
-    local placed = 0
-    -- Where the map file puts each piece, by GUID, read from the cartridge only
-    -- if a piece turns up without its position script (a notecard cannot carry
-    -- one): one getData() per map at most, and usually none.
-    local saved
-    local function savedTransform(guid)
-      if saved == nil then
-        saved = {}
-        pcall(function()
-          for _, piece in ipairs(selectedCartridge.getData().ContainedObjects or {}) do
-            if piece.GUID and piece.Transform then saved[piece.GUID] = piece.Transform end
-          end
-        end)
-      end
-      return saved[guid]
-    end
     -- onDone always runs, even when the pump gives up: it is what disposes of
     -- the cartridge. Left undone, an abandoned featured-map cartridge stays
-    -- parked in the mount zone still holding half a map, and loadMap() picks
-    -- it up in place of the player's own. `abandoned` tells the caller not to
-    -- touch the screen, which by then belongs to whoever took over.
+    -- parked in the mount zone, and loadMap() picks it up in place of the
+    -- player's own. `abandoned` tells the caller not to touch the screen,
+    -- which by then belongs to whoever took over.
     local function finish(abandoned)
-      cartridgesBeingDrained[drainedGUID] = nil
       mapRuleHide()
       if onDone ~= nil then onDone(abandoned) end
     end
+    -- pcall: the cartridge can vanish before it is read (player grabbed it)
+    local ok, pieces = pcall(function() return selectedCartridge.getData().ContainedObjects end)
+    if not ok then return finish(false) end
+    pieces = pieces or {}
+    local total = #pieces
+    local i = 0
     local function pumpStep()
       -- a newer map load owns the screen and the battlefield now
       if generation ~= mapDeployGeneration then return finish(true) end
-      -- the cartridge is drained: wait until every piece is placed (a piece
-      -- lands a few frames after it leaves). Saving the map before that put
-      -- the last pieces in the cartridge where they waited, under the table.
-      if i >= total then
-        return Wait.condition(function() finish(generation ~= mapDeployGeneration) end,
-          function() return placed >= total or generation ~= mapDeployGeneration end,
-          10, function() finish(false) end)
-      end
+      if i >= total then return finish(false) end
       i = i + 1
-      -- pcall: the cartridge can vanish mid-cascade (player grabbed it)
-      local ok = pcall(function()
-        selectedCartridge.takeObject({
-          position          = {0,-10-i,0},
-          smooth            = false,
-          callback_function = function(spawnedObject)
-            Wait.frames(function()
-              -- This piece was already in flight when another load took over;
-              -- placing it now would drop it onto the new map.
-              if generation ~= mapDeployGeneration then
-                return destroyIfAlive(spawnedObject)
-              end
-              pcall(placeTerrain, spawnedObject, savedTransform)
-              placed = placed + 1
-            end)
-          end,
-        })
+      local placed = pcall(function()
+        spawnObjectData({data = mapPieceData(pieces[i])})
       end)
-      -- The player took the cartridge: nobody else owns the screen, so the
-      -- menu must come back (the caller then drops its dead disk handle).
-      if not ok then return finish(false) end
+      if not placed then
+        printToAll("Map piece could not be placed: " .. tostring(pieces[i].Nickname))
+      end
       if i % 10 == 0 or i == total then
         ComputerMapReport("loading", i, total)
         mapRuleSet(i * 100 / total)
@@ -260,10 +265,9 @@ end
 -- would put it, and keeps its script so it can go back in. It is tagged with
 -- the cartridge it came from: clearing the table (Clear map, or any map load)
 -- puts it back in there rather than destroying it, so a cartridge never loses
--- a piece to a clear. Nothing else of the cartridge is touched, and the pieces
--- a load takes out itself are left to the load (cartridgesBeingDrained).
+-- a piece to a clear. Nothing else of the cartridge is touched (a map load
+-- spawns its pieces from the cartridge's data and takes nothing out).
 MAP_PIECE_TAG = "mapPieceOf:"
-cartridgesBeingDrained = {}
 
 function isMapCartridge(obj)
     return obj ~= nil and obj.type == "Bag" and obj.getTable("battlefieldTint") ~= nil
@@ -271,7 +275,6 @@ end
 
 function mapPieceLeftCartridge(container, obj)
     if not isMapCartridge(container) or isMapCartridge(obj) then return end
-    if cartridgesBeingDrained[container.getGUID()] then return end
     dropMapPieceTags(obj)
     obj.addTag(MAP_PIECE_TAG .. container.getGUID())
     -- Its script answers once it has spawned. The map packs save their
@@ -450,62 +453,6 @@ function loadMap()
         ComputerMapReport("failed", "No map cartridge in the slot by the computer.")
     end
 end
-
--- A map's notecard (Scarif Landing's notes) is the one piece its map file
--- leaves unlocked: placed, it fell through the battlefield, and TTS put it
--- back 55 units above the table (measured 05/12/2026). Locked like the
--- terrain, it stays where the map puts it.
-function lockNote(paObj)
-    if paObj.type == "Notecard" then paObj.setLock(true) end
-end
-
-function placeTerrain(paObj, savedTransform)
-    local spawnPos = paObj.getTable("position")
-    local spawnRot = paObj.getTable("rotation")
-    -- A cartridge holds where each piece goes in the piece's own script. A
-    -- piece that cannot carry a script - Scarif Landing's notecard - goes where
-    -- the map file put it; left where it landed, it hung in the air above the
-    -- table and, outside the battlefield zone, outlived clearZones.
-    if (spawnPos == nil or spawnRot == nil) and savedTransform ~= nil then
-      local t = savedTransform(paObj.guid)
-      if t and t.posX then
-        -- No script to clear on such a piece: place it and stop there.
-        paObj.setPosition({t.posX, t.posY, t.posZ})
-        paObj.setRotation({t.rotX or 0, t.rotY or 0, t.rotZ or 0})
-        lockNote(paObj)
-        return
-      end
-    end
-    -- A piece saved without a position, or whose asset failed to build, has
-    -- neither - and setPosition(nil) raises, which used to kill the rest of the
-    -- map. Leave it where it landed and name it instead.
-    if spawnPos == nil or spawnRot == nil then
-      printToAll("Map piece has no saved position: " .. tostring(paObj.getName()))
-      return
-    end
-    paObj.setPosition(spawnPos)
-    paObj.setRotation(spawnRot)
-    lockNote(paObj)
-
-    -- Every piece leaves the cartridge with its placement script. An
-    -- unscripted piece loses it, so that it is not a scripted object for the
-    -- rest of the game: each one costs 30-45 ms more to appear on a Mac (four
-    -- times that on a PC) at every reload and Ctrl+Z. The battlefield gets
-    -- the script that keeps it out of reach. That is one respawn per piece
-    -- (see !/ScriptedSpawn), none when the script is already right. The
-    -- caller keeps no handle to paObj (see mapDeployGeneration's pumpStep).
-    local script = paObj.getLuaScript()
-    if paObj.getVar("scripted") ~= true then script = "" end
-    if paObj.getName() == "BATTLEFIELD" then
-        paObj.interactable = false
-        paObj.setLock(true)
-        script = "function onload() self.interactable = false end"
-    end
-    if script ~= paObj.getLuaScript() then
-        respawnWithScript(paObj, script)
-    end
-end
-
 
 -- cloud-3.steamusercontent.com is gone (HTTP 403 on everything); Steam now
 -- serves the same UGC paths from Akamai. Repair both the map URL itself and
@@ -835,7 +782,7 @@ end
 -- Terrain set back by hand, in game, on the five competitive maps: walls,
 -- buildings, crates, rocks, and the Scarif blast holes, which the map saves
 -- slightly too high. One Geonosis building was widened as well. A map places each piece from the position and rotation
--- in its own script (placeTerrain), so that text is what gets fixed, and the
+-- in its own script (mapPieceData), so that text is what gets fixed, and the
 -- pair is the key: no two pieces share it, while a rotation alone can repeat.
 -- Read live from the table by Mod TTS SWL/outils-tts-direct/releve_decors.py.
 MAP_POSITION_FIXES = {
@@ -1305,7 +1252,7 @@ end
 
 -- Opens a map cartridge from its JSON (a featured map, or the cartridge in
 -- the slot read back and repaired) and lays its map out. The cartridge spawned
--- is a copy, destroyed once drained.
+-- is a copy, destroyed once its map is laid out.
 function openCartridgeJson(json, position)
     local spawned = false
     spawnObjectJSON({

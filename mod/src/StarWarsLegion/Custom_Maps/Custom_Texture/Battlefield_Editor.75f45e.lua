@@ -1,7 +1,7 @@
 require('!/GameData')
 
 -- Where the map engine places this piece when its map is loaded (see
--- placeTerrain); scripted: it keeps this script once placed.
+-- mapPieceData); scripted: it keeps this script once placed.
 position = {x = -25.4028015136719, y = 1.44191324710846, z = -14.9005193710327}
 rotation = {x = -0.00167207431513816, y = 180.008102416992, z = -1.47594300869969E-05}
 scripted = true
@@ -53,8 +53,8 @@ function spawn6x4()
    setBattlefieldImage(board_6x4)
 end
 
--- The battlefield is looked up at each click: setCustomObject + reload, and
--- the map engine's placeTerrain, both replace it with a new object.
+-- The battlefield is looked up at each click: setCustomObject + reload
+-- replaces it with a new object, and so does every map load.
 function setBattlefieldImage(targetMesh)
     for _, obj in ipairs(getAllObjects()) do
         if obj.getName() == "BATTLEFIELD" then
