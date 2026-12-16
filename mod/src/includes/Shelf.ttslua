@@ -32,21 +32,18 @@ function Shelf:create()
 end
 
 -- The compiled cards table weighs ~650 Kb once marshalled: every
--- Global.getTable copies all of it from the engine into Lua. pinSchema
--- freezes one copy for the duration of a list import (the hot path, where
--- the copy used to be taken again for every unit and every upgrade lookup);
--- everything else keeps reading the live table, so side-loaded homebrew
--- shows up as soon as it is added.
+-- getTable copies all of it from the brain. One copy is kept, and taken
+-- again only when the brain's CardsSchemaRevision moves: every change to the
+-- cards (side-loaded homebrew, Legion Helper art) raises it. Pinning it for
+-- an import alone left every template click and Deck Builder list paying a
+-- full copy.
 function Shelf:_getSchema()
-  return self._cache.schema or Brain().getTable("CardsSchema")
-end
-
-function Shelf:pinSchema()
-  self._cache.schema = Brain().getTable("CardsSchema")
-end
-
-function Shelf:unpinSchema()
-  self._cache.schema = nil
+  local revision = Brain().getVar("CardsSchemaRevision")
+  if self._cache.schema == nil or self._cache.schemaRevision ~= revision then
+    self._cache.schema = Brain().getTable("CardsSchema")
+    self._cache.schemaRevision = revision
+  end
+  return self._cache.schema
 end
 
 -- Spawns every model of a unit, one queued job at a time.

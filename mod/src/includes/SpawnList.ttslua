@@ -655,11 +655,6 @@ function initListSpawner(params)
     __spawnGeneration = (__spawnGeneration or 0) + 1
     local generation = __spawnGeneration
 
-    -- One frozen schema per import; unpinned in the final task so anything
-    -- outside an import keeps reading the live table.
-    deck:pinSchema()
-    shelf:pinSchema()
-
     -- Both players import into their own toast and their own share of the
     -- frame. The two builders are separate objects, so nothing here is
     -- visible from the other one: the toast is told apart by id, and the
@@ -695,8 +690,6 @@ function initListSpawner(params)
     local function closeImport()
       Global.UI.setAttribute(panelId, "active", false)
       Global.UI.setAttribute(ruleId, "active", false)
-      deck:unpinSchema()
-      shelf:unpinSchema()
       if __importInFlight then
         __importInFlight = false
         -- An import left running alone slides up into the top slot.

@@ -84,7 +84,6 @@ function onLoad(saved)
   customMapsCartridge = getObjectFromGUID(gameController.customMapsGUID)
   zonesGUIDs = Brain().getTable("zonesGUIDs")
   dataDiskMount = getObjectFromGUID("a44dcb")
-  Deck:pinSchema()
   _G.Shelf = Shelf:create()
   _G.selectedScenario = game.mission.final and game.mission.final.scenario or "standard"
   -- the token scripts the mission objects are given (as the setup mounts did)
