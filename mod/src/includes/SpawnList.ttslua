@@ -58,7 +58,6 @@ function initListSpawner(params)
   local brain = Brain()
   local tokenScript = brain.call("spawnScript", "token")
   local leaderScript = brain.call("spawnScript", "leader")
-  local miniSharedScript = brain.call("spawnScript", "miniShared")
 
   local function dealCommandCard(name, contingency)
     local card = deck:spawnCommandCard(name, contingency)
@@ -311,9 +310,7 @@ function initListSpawner(params)
           "\n baseSize = " .. luaString(pMiniTable.baseSize) ..
           "\n unitID = " .. luaNumber(pMiniTable.unitID) ..
           "\n unitIDTokenGUID = " .. luaString(pMiniTable.unitIDTokenGUID) ..
-          "\n" .. leaderScript ..
-          -- Behaviour shared by every scripted mini.
-          "\n" .. miniSharedScript
+          "\n" .. leaderScript
 
         -- flying vehicle stand: its own script (A/E, self-righting) after the
         -- mini's, and the hub in the player's colour (TTS puts the tint in the

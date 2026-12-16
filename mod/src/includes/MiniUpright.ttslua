@@ -1,12 +1,14 @@
--- Standing tipped minis back up, from the brain, for the minis without a
--- script (see !/MiniInfo). The rule and the math are those of the script
--- every mini used to carry (!/data/MiniShared), which leaders still carry:
+-- Standing tipped minis back up, from the brain, for every unit mini: the
+-- minis without a script (their wiring in the memo, see !/MiniInfo) and the
+-- unit leaders (isAMini, set by their script), the flying stands included.
+-- One place for it: the leaders used to carry the same code in their own
+-- script (MiniShared, gone 16/12/2026):
 --   * a mini dropped, or knocked while not held, is watched until it rests;
 --     if it then leans more than ~70 degrees, it is stood up on its yaw;
 --   * a mini turned over on purpose gets the "Flipped" tag and is left so,
 --     through a save or an undo.
--- Only minis with the memo are handled here; a scripted mini (a leader, or
--- one imported before) still does it itself, so none is handled twice.
+-- A leader from an older save still carries that code and does it too: the
+-- second pass finds the mini standing and leaves it.
 --
 -- Events: the brain hears drops and rotations (measured 14/11/2026).
 -- Collisions of an object without a script only reach Global: the minis are
@@ -91,20 +93,27 @@ local function scheduleSettle(obj)
   end
 end
 
+-- A unit mini this file stands up.
+local function isUnitMini(obj)
+  if miniWiring(obj) ~= nil then return true end
+  local ok, leader = pcall(obj.getVar, "isAMini")
+  return ok and leader == true
+end
+
 function miniUprightOnDrop(obj)
-  if miniWiring(obj) ~= nil then
+  if isUnitMini(obj) then
     scheduleSettle(obj)
   end
 end
 
 function miniUprightOnCollision(obj)
-  if obj ~= nil and obj.held_by_color == nil and not obj.resting and miniWiring(obj) ~= nil then
+  if obj ~= nil and obj.held_by_color == nil and not obj.resting and isUnitMini(obj) then
     scheduleSettle(obj)
   end
 end
 
 function miniUprightOnRotate(obj, flip, oldFlip)
-  if flip == oldFlip or miniWiring(obj) == nil then
+  if flip == oldFlip or not isUnitMini(obj) then
     return
   end
   if flip > 90 and flip < 270 then
@@ -114,7 +123,8 @@ function miniUprightOnRotate(obj, flip, oldFlip)
   end
 end
 
--- Registers a mini for its collisions; harmless on anything else.
+-- Registers a mini without a script for its collisions; harmless on anything
+-- else. A leader registers itself as its script loads (Unit_Leader).
 function miniUprightWatch(obj)
   if miniWiring(obj) ~= nil then
     obj.registerCollisions(false)

@@ -37,15 +37,15 @@ FLYING_STAND_SCRIPT = [==[
 --   Repair stand (right-click): the prongs squared again (90 degrees apart,
 --     each visual twin on its physical twin).
 --   Turned over (F) like any mini, onto its hub (see parkPieces).
---   Self-righting is the mini script's, as for every mini (MiniShared): after
---     a drop or a knock, once it rests.
+--   Self-righting is the brain's, as for every unit mini (!/MiniUpright):
+--     after a drop or a knock, once it rests.
 --   In the mod: the unit leader's LCK button red when the stand is locked
 --     (see syncLockButton).
 -- The prongs never end inside a piece of terrain (see liftOverTerrain).
 
 local STEP = 15              -- degrees per A/E
 local PRONG_TAG = "FlyingStandProng"
-local FLIPPED_TAG = "Flipped"       -- set by the mini script on F (MiniShared)
+local FLIPPED_TAG = "Flipped"       -- set by the brain on F (!/MiniUpright)
 
 local ROTATE_LEFT = Player.Action.RotateIncrementalLeft
 local ROTATE_RIGHT = Player.Action.RotateIncrementalRight
@@ -288,7 +288,7 @@ end
 -- tag (so through a save or an undo). They are put back when it is turned
 -- over again. The stand is never locked for it: TTS refuses F on a locked
 -- object (measured), so it could not be turned back. The mini script sets
--- the "Flipped" tag (MiniShared).
+-- the "Flipped" tag (the brain, !/MiniUpright).
 local PARKED_PIECES = {
   ["Flying Stand Stem (collision)"] = true,
   ["Flying Stand Stem"] = true,   -- TTS gives the visual stem a collider too (measured)

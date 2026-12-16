@@ -6,6 +6,10 @@ require('!/Cohesion')
 function onload()
     if self.getName() ~= "Unit Leader" then
         isAMini = true
+        -- The brain stands a tipped leader back up, as every unit mini (see
+        -- !/MiniUpright): its collisions must reach it. A registration does
+        -- not travel with a save, so it is made at every load.
+        self.registerCollisions(false)
         setUp()
     end
 end
