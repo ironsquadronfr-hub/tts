@@ -36,6 +36,8 @@ function fake.addObject(spec)
   function o.getRotation() return vec(spec.rot.x, spec.rot.y, spec.rot.z) end
   function o.getScale() return vec(spec.scale.x, spec.scale.y, spec.scale.z) end
   function o.getVar(k) return vars[k] end
+  -- TTS hands back a table variable through getTable.
+  function o.getTable(k) return vars[k] end
   function o.isDestroyed() return false end
   function o.call(fn, params) table.insert(fake.calls, {guid = spec.guid, fn = fn, params = params}) end
   function o.getCustomObject() return {mesh = spec.mesh} end

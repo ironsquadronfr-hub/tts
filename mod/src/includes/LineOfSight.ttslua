@@ -294,12 +294,12 @@ local function losVehicleBlocks(leader, unitType)
   return card.hover == "ground"
 end
 
--- A unit leader on the battlefield, as a vehicle that blocks line of sight,
--- with its silhouette: the base outline (from its collider, which matches the
--- base) rising to the unit's silhouette height (from its card data). nil when
--- it is not such a vehicle.
-local function losVehicleOf(obj)
-  local leader = getObjectFromGUID(obj.getVar("leaderGUID") or "") or obj
+-- A mini on the battlefield (leader is its unit's leader, itself for the
+-- leader), as a vehicle that blocks line of sight, with its silhouette: the
+-- base outline (from its collider, which matches the base) rising to the
+-- unit's silhouette height (from its card data). nil when it is not such a
+-- vehicle.
+local function losVehicleOf(obj, leader)
   local unitType = leader.getVar("unitType") or ""
   if not (string.find(unitType, "Vehicle") and losVehicleBlocks(leader, unitType)) then
     return nil
@@ -1093,11 +1093,25 @@ function losStartVerdict(request)
   local obbs, pois, blockers = {}, {}, {}
   local zonePos, zoneScale = losBattlefieldFootprint()
   if zonePos ~= nil then
-    for _, obj in ipairs(getAllObjects()) do
+    -- Every mini of a unit blocks, not only its leader (the only one that
+    -- carries isAMini): the others are found in their leader's list.
+    local objects = getAllObjects()
+    local leaderOf = {}
+    for _, obj in ipairs(objects) do
+      if obj.getVar("isAMini") == true then
+        leaderOf[obj.getGUID()] = obj
+        for _, guid in pairs(obj.getTable("miniGUIDs") or {}) do
+          leaderOf[guid] = leaderOf[guid] or obj
+        end
+      end
+    end
+    for _, obj in ipairs(objects) do
       if losOnBattlefield(obj.getPosition(), zonePos, zoneScale) then
-        if obj.getVar("isAMini") == true then
-          if not skip[obj.getGUID()] then
-            local vehicle = losVehicleOf(obj)
+        local guid = obj.getGUID()
+        local leader = leaderOf[guid]
+        if leader ~= nil then
+          if not skip[guid] then
+            local vehicle = losVehicleOf(obj, leader)
             if vehicle then table.insert(blockers, vehicle) end
           end
         elseif losIsPoi(obj) then
