@@ -1,5 +1,4 @@
 require('!/Brain')
-require('!/ScriptedSpawn')
 
 -- Each infinite dice bag's die, read once (see spawnDie).
 local dieTemplates = {}
@@ -395,24 +394,23 @@ function spawnDie(dieColor,dieType)
         "  if roller then roller.call('updateDieCountDisplay', {guid = self.getGUID()}) end\n" ..
         "end"
     -- The die is spawned with its script already in its data (see
-    -- !/ScriptedSpawn). The dice bags are infinite: their template is read
-    -- once per bag and spawned, instead of taking a die and spawning it again.
-    local newDice
+    -- !/ScriptedSpawn). The dice bags are infinite, out of reach far off the
+    -- table: their template is read once per bag and spawned.
     local bagKey = dieColor .. dieType
-    if dieTemplates[bagKey] == nil and dieBag.type == "Infinite" then
+    if dieTemplates[bagKey] == nil and dieBag ~= nil and dieBag.type == "Infinite" then
       dieTemplates[bagKey] = (dieBag.getData().ContainedObjects or {})[1] or false
     end
     local template = dieTemplates[bagKey]
-    if template then
-      template.GUID = nil
-      template.Transform.posX, template.Transform.posY, template.Transform.posZ = pos.x, pos.y, pos.z
-      template.Transform.rotX, template.Transform.rotY, template.Transform.rotZ = diceRot[1], diceRot[2], diceRot[3]
-      template.LuaScript = dieScript
-      newDice = spawnObjectData({data = template})
-    else
-      newDice = dieBag.takeObject({position = pos, rotation = diceRot})
-      newDice = respawnWithScript(newDice, dieScript)
+    if not template then
+      broadcastToAll("Dice: the bag of " .. dieColor .. " " .. dieType
+        .. " dice is missing or not an infinite bag.", {1, 0.5, 0.5})
+      return
     end
+    template.GUID = nil
+    template.Transform.posX, template.Transform.posY, template.Transform.posZ = pos.x, pos.y, pos.z
+    template.Transform.rotX, template.Transform.rotY, template.Transform.rotZ = diceRot[1], diceRot[2], diceRot[3]
+    template.LuaScript = dieScript
+    local newDice = spawnObjectData({data = template})
     newDice.setVar("dieColor", dieColor)
     newDice.setVar("dieType", mode)
     table.insert(dieObjs, newDice)
