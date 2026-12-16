@@ -95,6 +95,6 @@ print(string.format("%s -> %s: %d frames, %.0f ms of Lua", att.getName(), tgt.ge
 for _, k in ipairs({"line green", "line red", "ring green", "ring yellow", "ring red"}) do
   if count[k] then print(string.format("  %-11s %d", k, count[k])) end
 end
-for _, id in ipairs({"losGreenCount", "losRedCount", "losCover", "losModelCounts"}) do
+for _, id in ipairs({"losGreen", "losRed", "losCover", "losModels"}) do
   print("  " .. id .. ": " .. tostring(fake.ui[id]))
 end

@@ -63,10 +63,11 @@ function fake.install(meshFiles, cardsSchema)
   getAllObjects = function() return fake.objects end
   getObjectFromGUID = function(g) return fake.byGuid[g] end
   CardsSchema = cardsSchema
-  -- The engine runs in the brain and requires it; the panel is Global's UI.
+  -- The engine runs in the brain and requires it; the panel is the HUD's
+  -- (hudSet), the progress rule Global's UI.
   package.preload["!/Brain"] = function() end
   package.preload["!/Hud"] = function() end
-  hudSet = function() end
+  hudSet = function(id, name, v) fake.ui[name == "text" and id or (id .. "." .. name)] = v end
   Brain = function() return {} end
   Global = {
     setVectorLines = function(lines) fake.lines = lines end,

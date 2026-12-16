@@ -19,7 +19,7 @@ local HUD_BAR_HALF, HUD_GAP, HUD_MENU_W = 153, 12, 78
 local HUD_W, HUD_H = 600, 340
 
 -- Line colours of the line of sight, as drawn on the table.
-LOS_GREEN_COLOR, LOS_RED_COLOR = "#5BE35B", "#FF5A5A"
+local LOS_GREEN_COLOR, LOS_RED_COLOR = "#5BE35B", "#FF5A5A"
 
 local HUD_BUTTON_STATES = {
   hovered = {borderColor = "$theme.hoverOutline", background = "$theme.quietButtonHover"},
