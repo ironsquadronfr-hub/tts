@@ -1101,26 +1101,73 @@ function changeSpeed1() changeSpeed(1) end
 function changeSpeed2() changeSpeed(2) end
 function changeSpeed3() changeSpeed(3) end
 ------------------------------------------------- AIM, DODGE, STANDBY, SURGE ----------------------------------------
--- Takes a token out of its bag, 1 in from the unit leader's centre, in an
--- arc in front of the mini (its front is local -z, where the movement
--- templates go), angle degrees from straight ahead: dodge -67.5, aim -22.5,
--- surge +22.5, standby +67.5 (the order Martin chose, by eye in game),
--- 45 degrees apart so they do not touch.
--- (They used to fall behind the mini, and surge on the standby token.)
-local function takeTokenBeside(bagVar, angle, turn)
+-- Takes a token out of its bag in front of the mini (its front is local -z,
+-- where the movement templates go), in a tight arc of the same shape on
+-- every base, angle degrees from straight ahead: dodge -67.5, aim -22.5,
+-- surge +22.5, standby +67.5 (order and shape chosen by Martin, by eye in
+-- game; on a big base the tokens stay grouped, not spread around it). The
+-- arc is pushed forward just enough for every token to clear the base, so
+-- that none rests on it and tilts.
+-- (They used to fall behind the mini, 1 in from its centre, on the base of
+-- anything but a small one, and surge on the standby token.)
+local TOKEN_ARC_RADIUS = 1.13 -- inches: a small base's radius + TOKEN_CLEARANCE
+local TOKEN_CLEARANCE = 0.6   -- inches from a token's centre to the base edge
+local TOKEN_ANGLES = {dodge = -67.5, aim = -22.5, surge = 22.5, standby = 67.5}
+
+-- The base as a stadium: half-width w, half-length l along local z (l = w
+-- for a round base). An oblong base's length is read from the leader, as for
+-- its SIL and LCK buttons.
+local function baseShape(leader)
+    local size = unitData and unitData.baseSize
+    local w = ((templateInfo.baseRadius or {})[size] or 1.06299) / 2 -- a diameter
+    local l = w
+    if size == "long" or size == "snail" then
+        local ok, b = pcall(function() return leader.getBoundsNormalized() end)
+        if ok and b then l = math.max(w, b.size.z / 2) end
+    end
+    return w, l
+end
+
+-- Local position of a token of the arc, pushed forward by push.
+local function arcPoint(angle, push)
+    local a = math.rad(angle)
+    return -TOKEN_ARC_RADIUS * math.sin(a), -(push + TOKEN_ARC_RADIUS * math.cos(a))
+end
+
+-- How far forward the arc must go for every token to clear the base.
+local function arcPush(w, l)
+    local function clear(push)
+        for _, angle in pairs(TOKEN_ANGLES) do
+            local x, z = arcPoint(angle, push)
+            local dz = math.max(0, math.abs(z) - (l - w))
+            if math.sqrt(x * x + dz * dz) - w < TOKEN_CLEARANCE then return false end
+        end
+        return true
+    end
+    local lo, hi = 0, l + w + TOKEN_ARC_RADIUS
+    if clear(lo) then return lo end
+    for _ = 1, 20 do
+        local mid = (lo + hi) / 2
+        if clear(mid) then hi = mid else lo = mid end
+    end
+    return hi
+end
+
+local function takeTokenBeside(bagVar, kind, turn)
     local pos = selectedUnitObj.getPosition()
     local rot = selectedUnitObj.getRotation()
-    local q = math.rad(rot.y + 180 + angle)
+    local x, z = arcPoint(TOKEN_ANGLES[kind], arcPush(baseShape(selectedUnitObj)))
+    local t = math.rad(rot.y)
     getObjectFromGUID(Brain().getVar(bagVar)).takeObject({
-        position = {pos.x + math.sin(q), pos.y + 1, pos.z + math.cos(q)},
+        position = {pos.x + x * math.cos(t) + z * math.sin(t), pos.y + 1, pos.z - x * math.sin(t) + z * math.cos(t)},
         rotation = {0, rot.y + (turn or 0), 0},
     })
 end
 
-function aim() takeTokenBeside("aimBagGUID", -22.5) end
-function dodge() takeTokenBeside("dodgeBagGUID", -67.5, -30) end
-function overwatch() takeTokenBeside("standbyBagGUID", 67.5) end
-function surge() takeTokenBeside("surgeBagGUID", 22.5) end
+function aim() takeTokenBeside("aimBagGUID", "aim") end
+function dodge() takeTokenBeside("dodgeBagGUID", "dodge", -30) end
+function overwatch() takeTokenBeside("standbyBagGUID", "standby") end
+function surge() takeTokenBeside("surgeBagGUID", "surge") end
 
 
 ------------------------------------------------- attack------------------------------------------------------------
