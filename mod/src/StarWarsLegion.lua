@@ -111,8 +111,6 @@ function onload(saveData)
       projectorIntangible(obj)
     end
 
-    VERSION = "v5.0.0-beta"
-
     -- A save or an undo taken mid-import must not resurrect an import
     -- banner: runtime UI state is written into saves, so force both off
     -- here (imposed, never toggled). The count of imports in flight goes
