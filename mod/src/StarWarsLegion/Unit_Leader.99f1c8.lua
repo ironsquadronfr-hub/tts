@@ -48,6 +48,10 @@ function setUp()
         unitCountPos.laat = {0,0.2,1.4}
         unitCountPos.huge = {0,0.2,1.6}
         unitCountPos.long = {0,0.2,3}
+        -- about 0.4 in from the front edge, as on the other bases: further in,
+        -- the number is hidden under the vehicle (placed by eye by Martin)
+        unitCountPos.epic = {0,0.2,2.5}
+        unitCountPos.snail = {0,0.2,3.4}
         unitIDButtonPos = unitCountPos[unitData.baseSize]
 
         resetUnitButtons()
