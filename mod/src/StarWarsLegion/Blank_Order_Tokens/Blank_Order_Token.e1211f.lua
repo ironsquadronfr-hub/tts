@@ -3,8 +3,6 @@ require('!/ScriptedSpawn')
 
 --[[ Blank Order Token --]]
 local operative_marker_token_bag_GUID = "125746"
-local list_builder_table = Brain().getTable("listBuilder")
-local command_token_data_table = Brain().getTable("commandTokenData")
 local held_by_color = nil
 
 function onload()
@@ -183,7 +181,9 @@ function promote_unit(rank, color)
     for _, object in ipairs(objects) do
         if object.getGUID() ~= self.getGUID() then
             -- If Order Token
-            if object.getVar("unitName") and object.getVar("isAToken") then
+            -- (An order token has no unitName: testing it too meant the old
+            -- token was never found, so never replaced.)
+            if object.getVar("isAToken") == true then
                 order_token_to_delete = object
             end
 
@@ -244,12 +244,16 @@ function update_token(
   baseSize,
   selectedSpeed
 )
+    -- Read here rather than when the token loads: every blank token taken
+    -- from the bag used to copy the whole listBuilder table (three entire
+    -- scripts, ~120 KB) for a click that may never come.
+    local commandTokenData = Brain().getTable("commandTokenData")
     -- Set Custom Object properties.
     self.setCustomObject(
       {
-        mesh = command_token_data_table.mesh,
-        collider = command_token_data_table.collider,
-        diffuse = command_token_data_table[color:lower()][unit_command_type],
+        mesh = commandTokenData.mesh,
+        collider = commandTokenData.collider,
+        diffuse = commandTokenData[color:lower()][unit_command_type],
         type = 0,
         material = 3
       }
@@ -270,22 +274,16 @@ function update_token(
       "  baseSize      = [[%s]],\n" ..
       "  colorSide     = [[%s]],\n" ..
       "  commandType   = [[%s]],\n" ..
-      "  fixedArc      = %s,\n" ..
-      "  fixedMove     = %s,\n" ..
       "  selectedSpeed = %s,\n" ..
-      "  strafeMove    = %s,\n" ..
       "}\n\n",
       baseSize,
       color:lower(),
       unit_command_type,
-      tostring(baseSize ~= "small"),
-      tostring(baseSize ~= "small"),
-      tostring(selectedSpeed),
-      tostring(baseSize ~= "small")
+      tostring(selectedSpeed)
     )
     -- The token respawns itself with its new script (see !/ScriptedSpawn);
     -- neither caller of update_token touches self afterward.
-    respawnWithScript(self, luaScript .. list_builder_table.tokenScript)
+    respawnWithScript(self, luaScript .. Brain().getTable("listBuilder").tokenScript)
 end
 
 --[[ Grab a "Commander" token and place it next to the specified object --]]

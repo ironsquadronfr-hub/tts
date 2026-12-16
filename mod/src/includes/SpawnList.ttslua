@@ -371,18 +371,12 @@ function initListSpawner(params)
       "  baseSize      = %s,\n" ..
       "  colorSide     = %s,\n" ..
       "  commandType   = %s,\n" ..
-      "  fixedArc      = %s,\n" ..
-      "  fixedMove     = %s,\n" ..
       "  selectedSpeed = %s,\n" ..
-      "  strafeMove    = %s,\n" ..
       "}\n\n",
       luaString(cData.baseSize),
       luaString(color:lower()),
       luaString(cData.commandType),
-      tostring(cData.baseSize:lower() ~= "small"),
-      tostring(cData.baseSize:lower() ~= "small"),
-      luaNumber(cData.selectedSpeed),
-      tostring(cData.baseSize:lower() ~= "small")
+      luaNumber(cData.selectedSpeed)
     )
     push(function()
       tokenObj = respawnWithScript(tokenObj, luaScript .. globals.tokenScript)

@@ -1,12 +1,12 @@
 require('!/common/Math')
 require('!/RangeRulers')
 require('!/data/MovementLinks')
-require('!/Cohesion')
 require('!/Brain')
 require('!/data/FlightRuler')
 
 
--- Model Token
+-- The order token: activates the nearest unit of its type and drives its
+-- move, attack and cohesion buttons.
 
 function onload()
   -- LOAD VALUES
@@ -14,15 +14,9 @@ function onload()
   _G.templateInfo = Brain().getTable("templateInfo")
   _G.highlightTints = Brain().getTable("highlightTints")
 
-  -- set info
-  _G.selectedUnit = nil
-  _G.activated = false
-
   -- setUp
   if _G.unitData ~= nil then
-    local dieRollerInfo = Brain().getTable("dieRollerInfo")
     _G.isAToken = true
-    _G.dieRoller = getObjectFromGUID(dieRollerInfo[_G.unitData.colorSide.."DieRollerGUID"])
     setTemplateVariables()
     initialize()
   end
@@ -31,26 +25,9 @@ end
 --
 function setTemplateVariables()
     unitData.aStart = templateInfo.aStart[unitData.baseSize][unitData.selectedSpeed]
-    unitData.tint = templateInfo.tint[unitData.selectedSpeed]
-    unitData.buttonPosition = templateInfo.buttonPosition[unitData.selectedSpeed]
-    unitData.buttonColor = templateInfo.buttonColor[unitData.selectedSpeed]
-    unitData.fontColor = templateInfo.fontColor[unitData.selectedSpeed]
-end
-------------------------------------------------- MATH FIND PROXIMITY------------------------------------------------------------
-function findProximity(targetObj, object)
-    local objectPos = object.getPosition()
-    local targetPos = targetObj.getPosition()
-
-    local xDistance = math.abs(targetPos.x - objectPos.x)
-    local zDistance = math.abs(targetPos.z - objectPos.z)
-    local distance = xDistance^2 + zDistance^2
-    return math.sqrt(distance)
 end
 
-
-
-
-------------------------------------------------- getSelectedUnit() ------------------------------------------------------------
+------------------------------------------------- getEligibleUnit() ------------------------------------------------------------
 function getEligibleUnit()
     eligibleUnits = nil
     eligibleUnits = {}
@@ -66,16 +43,17 @@ function getEligibleUnit()
         for i, unit in pairs(allUnits) do
             -- check eligibility
 
-            local miniData = unit.getTable("unitData")
-            local isAMini = unit.getVar("isAMini")
+            -- isAMini first: getTable copies the table across scripts, and
+            -- most of the zone (terrain, cards) is not a unit leader.
+            local miniData = unit.getVar("isAMini") == true and unit.getTable("unitData")
             if miniData and miniData.commandType then
-                if isAMini == true and unitData.commandType == miniData.commandType and unit.getVar("colorSide") == unitData.colorSide then
+                if unitData.commandType == miniData.commandType and unit.getVar("colorSide") == unitData.colorSide then
                     -- add to eligible units
                     eligibleUnitsNumber = eligibleUnitsNumber + 1
                     eligibleUnits[eligibleUnitsNumber] = unit
 
                     -- find distance
-                    local distance = findProximity(self, unit)
+                    local distance = getDistance(self, unit)
 
 
                     if distance < closestDistance then
@@ -97,7 +75,7 @@ end
 
 function highlightUnit(selectedMiniGUIDs, highlightColor)
   for _, guidEntry in ipairs(selectedMiniGUIDs) do
-    obj = getObjectFromGUID(guidEntry)
+    local obj = getObjectFromGUID(guidEntry)
     if obj then
       obj.highlightOn(highlightColor)
     end
@@ -107,7 +85,7 @@ end
 function unhighlightUnit(selectedMiniGUIDs)
     if selectedMiniGUIDs then
         for k, guidEntry in pairs(selectedMiniGUIDs) do
-            obj = getObjectFromGUID(guidEntry)
+            local obj = getObjectFromGUID(guidEntry)
             if obj then
                 obj.highlightOff()
             end
@@ -137,7 +115,7 @@ end
 
 function getSelectedUnitObjVariables()
     if selectedUnitObj then
-        newUnitData = selectedUnitObj.getTable("unitData")
+        local newUnitData = selectedUnitObj.getTable("unitData")
         unitData.baseSize = newUnitData.baseSize
         unitData.selectedSpeed = newUnitData.selectedSpeed
     end
@@ -145,9 +123,6 @@ end
 
 ------------------------------------------------- STANDBY ------------------------------------------------------------
 function initialize()
-
-    activated = false
-    --getEligibleUnit()
 
     createStandbyButtons()
 
@@ -178,7 +153,6 @@ function createStandbyButtons()
 end
 
 function standby()
-    activated = false
     self.clearButtons()
     clearTemplates()
     forceUnhighlight()
@@ -192,7 +166,6 @@ function activate()
   getEligibleUnit()
   if selectedUnitObj then
     moveDirection = "forward"
-    activated = true
     self.clearButtons()
     getSelectedUnitObjVariables()
     setTemplateVariables()
@@ -384,7 +357,7 @@ function toggleHeightGuide()
     end
 end
 
--- Cycle through buttons
+-- The index of the button with this click function, or nil.
 function findButtonIndex(clickFunction)
     for _, button in ipairs(self.getButtons() or {}) do
         if button.click_function == clickFunction then
@@ -485,7 +458,6 @@ function nextUnit()
             -- examine nil status
             if eligibleUnits[selectedUnitNumber] then
                 clearTint()
-                stopUnit()
                 stopAttack()
                 selectedUnitObj = eligibleUnits[selectedUnitNumber]
 
@@ -494,6 +466,8 @@ function nextUnit()
                 highlightCard(getObjectFromGUID(selectedUnitObj.getVar("cardGUID")))
                 getSelectedUnitObjVariables()
                 setTemplateVariables()
+                -- Again, now that the unit changed: NEXT's tooltip names it.
+                resetButtons()
                 out = true
             end
         end
@@ -611,9 +585,9 @@ function moveUnit(isDeploy)
         local baseSize = unitData.baseSize
         startOffset = templateInfo.deployMod[baseSize]
     end
+    -- stopAttack ends with stopUnit, which clears the templates and rebuilds
+    -- the buttons.
     stopAttack()
-    resetButtons()
-    clearTemplates()
     selectedUnitObj.setVar("moveState", true)
     self.editButton({
         index = 1,
@@ -745,69 +719,42 @@ function moveUnit(isDeploy)
         tooltip = "Move Speed 3"
     })
     if fixedMove then
-
-        if true then -- TODO: Is it worth enforcing this? "unitData.strafeMove"
-
-              self.createButton({
-                  click_function = "moveForward",
-                  function_owner = self,
-                  label = "F",
-                  position = {3, 0.200000002980232, -1.2}, width = 300, height = 350, font_size = 200,
-                  tooltip = "Move Forwards",
-                  color = {1, 1, 0},
-                  font_color = {0, 0, 0}
-              })
-              self.createButton({
-                  click_function = "moveBackwards",
-                  function_owner = self,
-                  label = "B",
-                  position = {3.8, 0.2, -1.2}, width = 300, height = 350, font_size = 200,
-                  tooltip = "Move Backwards",
-                  color = {1, 1, 0},
-                  font_color = {0, 0, 0}
-              })
-              self.createButton({
-                  click_function = "moveLeft",
-                  function_owner = self,
-                  label = "L",
-                  position = {4.6, 0.2, -1.2}, width = 300, height = 350, font_size = 200,
-                  tooltip = "Strafe Left",
-                  color = {1, 1, 0},
-                  font_color = {0, 0, 0}
-              })
-              self.createButton({
-                  click_function = "moveRight",
-                  function_owner = self,
-                  label = "R",
-                  position = {5.4, 0.2, -1.2}, width = 300, height = 350, font_size = 200,
-                  tooltip = "Strafe Right",
-                  color = {1, 1, 0},
-                  font_color = {0, 0, 0}
-              })
-
-        else
-              self.createButton({ -- luacheck: ignore 511 (kept for the TODO on "if true" above)
-                  click_function = "moveBackwards",
-                  function_owner = self,
-                  label = "B",
-                  position = {3, 0.200000002980232, -1.2}, width = 300, height = 350, font_size = 200,
-                  tooltip = "Move Backwards",
-                  color = {1, 1, 0},
-                  font_color = {0, 0, 0}
-              })
-
-              if moveDirection == "backward" then
-                  self.editButton({
-                      index = 13,
-                      click_function = "moveForward",
-                      label = "F",
-                      tooltip = "Move Forwards"
-                  })
-              end
-        end
-
-
-
+      self.createButton({
+          click_function = "moveForward",
+          function_owner = self,
+          label = "F",
+          position = {3, 0.200000002980232, -1.2}, width = 300, height = 350, font_size = 200,
+          tooltip = "Move Forwards",
+          color = {1, 1, 0},
+          font_color = {0, 0, 0}
+      })
+      self.createButton({
+          click_function = "moveBackwards",
+          function_owner = self,
+          label = "B",
+          position = {3.8, 0.2, -1.2}, width = 300, height = 350, font_size = 200,
+          tooltip = "Move Backwards",
+          color = {1, 1, 0},
+          font_color = {0, 0, 0}
+      })
+      self.createButton({
+          click_function = "moveLeft",
+          function_owner = self,
+          label = "L",
+          position = {4.6, 0.2, -1.2}, width = 300, height = 350, font_size = 200,
+          tooltip = "Strafe Left",
+          color = {1, 1, 0},
+          font_color = {0, 0, 0}
+      })
+      self.createButton({
+          click_function = "moveRight",
+          function_owner = self,
+          label = "R",
+          position = {5.4, 0.2, -1.2}, width = 300, height = 350, font_size = 200,
+          tooltip = "Strafe Right",
+          color = {1, 1, 0},
+          font_color = {0, 0, 0}
+      })
     end
 
     self.createButton({
@@ -1096,6 +1043,9 @@ function clearCohesionRulers()
         selectedUnitObj.setVar("moveState", false)
         selectedUnitObj.call("clearCohesionRuler")
     end
+    -- The ruler is gone: COHESION's next click draws it again (it used to
+    -- take two clicks after a move).
+    rulerOn = false
 end
 
 function clearAttackLine()
@@ -1118,26 +1068,16 @@ end
 
 
 ------------------------------------------------- CHANGESPEED------------------------------------------------------------
-function changeSpeed1()
-    unitData.selectedSpeed = 1
+-- moveUnit clears the templates itself (stopAttack, then stopUnit).
+local function changeSpeed(speed)
+    unitData.selectedSpeed = speed
     setTemplateVariables()
-    clearTemplates()
     moveUnit()
 end
 
-function changeSpeed2()
-    unitData.selectedSpeed = 2
-    setTemplateVariables()
-    clearTemplates()
-    moveUnit()
-end
-
-function changeSpeed3()
-    unitData.selectedSpeed = 3
-    setTemplateVariables()
-    clearTemplates()
-    moveUnit()
-end
+function changeSpeed1() changeSpeed(1) end
+function changeSpeed2() changeSpeed(2) end
+function changeSpeed3() changeSpeed(3) end
 ------------------------------------------------- AIM------------------------------------------------------------
 function aim()
     basePos = selectedUnitObj.getPosition()
@@ -1229,7 +1169,7 @@ function attack()
         function_owner = self,
         label = "     DONE",
         color = {0.7, 0.03, 0.03},
-        font_color = {1, 2, 1}
+        font_color = {1, 1, 1}
     })
     attackMode()
 end
@@ -1291,11 +1231,7 @@ function attackMode()
 end
 
 function exitTargetingMode()
-    enemyHighlighted = false
-    attackModeOn = false
-    clearOrderOverlayRange()
-    clearRangeRulers()
-    unhighlightEnemies()
+    exitAttackMode()
     clearAttackLine()
 end
 
@@ -1613,8 +1549,7 @@ function endActivation()
 end
 
 function resetActivation()
-    stopUnit()
-    stopAttack()
+    stopAttack() -- which ends with stopUnit
     standby()
 end
 
@@ -1637,13 +1572,10 @@ function allUnitLeaders()
 
    if allUnits ~= nil then
       for i, unit in pairs(allUnits) do
-         local miniData = unit.getTable("unitData")
-         local isAMini = unit.getVar("isAMini")
+         local miniData = unit.getVar("isAMini") == true and unit.getTable("unitData")
          if miniData and miniData.commandType then
-            if isAMini == true then
-               unitLeaders[leaderCount] = unit
-               leaderCount = leaderCount + 1
-            end
+            unitLeaders[leaderCount] = unit
+            leaderCount = leaderCount + 1
          end
       end
    end
