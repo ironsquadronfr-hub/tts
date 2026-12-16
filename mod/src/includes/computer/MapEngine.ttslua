@@ -506,11 +506,13 @@ function placeTerrain(paObj, savedTransform)
     paObj.setRotation(spawnRot)
     lockNote(paObj)
 
-    -- The cartridge's placement script is dropped from an unscripted piece,
-    -- and the battlefield gets the one that keeps it out of reach. One
-    -- respawn at most (see !/ScriptedSpawn), and none when the script would
-    -- not change: a map holds dozens of pieces. The caller keeps no handle
-    -- to paObj (see mapDeployGeneration's pumpStep).
+    -- Every piece leaves the cartridge with its placement script. An
+    -- unscripted piece loses it, so that it is not a scripted object for the
+    -- rest of the game: each one costs 30-45 ms more to appear on a Mac (four
+    -- times that on a PC) at every reload and Ctrl+Z. The battlefield gets
+    -- the script that keeps it out of reach. That is one respawn per piece
+    -- (see !/ScriptedSpawn), none when the script is already right. The
+    -- caller keeps no handle to paObj (see mapDeployGeneration's pumpStep).
     local script = paObj.getLuaScript()
     if paObj.getVar("scripted") ~= true then script = "" end
     if paObj.getName() == "BATTLEFIELD" then
