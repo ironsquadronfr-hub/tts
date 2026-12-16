@@ -176,6 +176,18 @@ test("followersSetY moves a smoke volume to its new height", function()
   followersSetY({guid = "unknown", y = 1})
 end)
 
+test("a parked projector stays put until its box is off", function()
+  fakeObject("fig", 3, 1, -4, 0)
+  local ruler = fakeObject("rul", 3, 221, -4, 0, '{"follows":"fig","kill":true,"parked":true}')
+  followersAdd(ruler)
+  local co = loop()
+  for _ = 1, 5 do frame(co) end
+  assert(ruler.moves == 0, "moved while parked")
+  followersUnpark("rul")
+  frame(co)
+  assert(ruler.pos.y == 21 and ruler.moves == 1, "not placed once unparked")
+end)
+
 if failures > 0 then
   print(failures .. " test(s) failed")
   os.exit(1)

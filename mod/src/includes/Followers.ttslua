@@ -42,6 +42,9 @@ end
 
 -- One step of a follower. Returns false once it should be forgotten.
 local function followStep(f)
+  -- A parked projector waits for its box to be switched off (see
+  -- !/Projector): moved into place before that, it would shove its target.
+  if f.parked then return true end
   local t = f.target
   if t == nil then
     -- A reloaded target is a new reference under the same GUID.
@@ -106,7 +109,8 @@ function followersAdd(obj)
   end
   local guid = obj.getGUID()
   if followers[guid] == nil then
-    followers[guid] = {obj = obj, targetGUID = w.follows, kill = w.kill, fixedY = w.y}
+    followers[guid] = {obj = obj, targetGUID = w.follows, kill = w.kill, fixedY = w.y,
+      parked = w.parked}
     if w.reveal then
       Wait.time(function()
         if obj ~= nil and not obj.isDestroyed() then obj.setInvisibleTo({}) end
@@ -128,4 +132,13 @@ function followersSetY(params)
   end
   f.fixedY = params.y
   f.x = nil -- moved at the next frame
+end
+
+-- A parked projector's box is off: the loop may place it now.
+function followersUnpark(guid)
+  local f = followers[guid]
+  if f ~= nil then
+    f.parked = nil
+    f.x = nil
+  end
 end

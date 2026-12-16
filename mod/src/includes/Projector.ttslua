@@ -8,16 +8,26 @@
 --
 -- pos: {x, y, z} or a Vector. yaw: degrees, 0 when nil. memo: a table, kept
 -- JSON-encoded in the object's memo, or nil.
+--
+-- Born PROJECTOR_PARK inches higher, out of everyone's way, and brought down
+-- by projectorIntangible once the box TTS gives it is switched off: born in
+-- place, that box stood solid for the ~0.1 s the bundle takes to mount and
+-- shoved what was under it (a smoke token moved 0.2-0.35 in at every R,
+-- measured 16/12/2026). The memo says so ({parked = true}).
+PROJECTOR_PARK = 200
+
 function spawnProjector(name, bundle, pos, yaw, memo)
+  memo = memo or {}
+  memo.parked = true
   return spawnObjectData({data = {
     Name = "Custom_Assetbundle",
     Nickname = name,
     Locked = true,
     Tags = {"Projector"},
-    Memo = memo and JSON.encode(memo) or nil,
+    Memo = JSON.encode(memo),
     Rigidbody = {UseGravity = false},
     Transform = {
-      posX = pos.x or pos[1], posY = pos.y or pos[2], posZ = pos.z or pos[3],
+      posX = pos.x or pos[1], posY = (pos.y or pos[2]) + PROJECTOR_PARK, posZ = pos.z or pos[3],
       rotX = 0, rotY = yaw or 0, rotZ = 0,
       scaleX = 1, scaleY = 1, scaleZ = 1,
     },
@@ -33,8 +43,22 @@ end
 -- The bundle carries no collider, so TTS 2.0 gives the box one of its own:
 -- a locked block some 75 inches tall that throws minis onto its roof and
 -- catches clicks. Switched off once the bundle is mounted (a child appears),
--- from the Global's onObjectSpawn and, for projectors kept in a save, its
--- onload. Gives up after 30 s if the bundle never arrives.
+-- from the brain's onObjectSpawn and, for projectors kept in a save, its
+-- onLoad; then a parked projector comes down to its place (see
+-- spawnProjector). Gives up after 30 s if the bundle never arrives.
+local function projectorUnpark(obj)
+  local memo = obj.memo
+  if memo == nil or not string.find(memo, "parked", 1, true) then return end
+  local ok, m = pcall(JSON.decode, memo)
+  if not ok or type(m) ~= "table" or not m.parked then return end
+  m.parked = nil
+  obj.memo = next(m) ~= nil and JSON.encode(m) or ""
+  local p = obj.getPosition()
+  obj.setPosition({p.x, p.y - PROJECTOR_PARK, p.z})
+  -- A follower is placed by the brain's loop from now on.
+  if followersUnpark ~= nil then followersUnpark(obj.getGUID()) end
+end
+
 function projectorIntangible(obj)
   if not obj.hasTag("Projector") then return end
   Wait.condition(function()
@@ -44,5 +68,6 @@ function projectorIntangible(obj)
         for _, c in ipairs(go.getComponents("BoxCollider")) do c.set("enabled", false) end
       end
     end
+    projectorUnpark(obj)
   end, function() return obj.isDestroyed() or #obj.getChildren() > 0 end, 30)
 end
