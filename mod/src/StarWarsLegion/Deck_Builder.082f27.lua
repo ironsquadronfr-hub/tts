@@ -207,7 +207,10 @@ function resetChoicesButtons()
     end
 end
 
-function commandCardSubMenu(numberSelection)
+-- More than eleven orders of one pip count (generic, faction and several
+-- commanders' or operatives' own) ran past the panel's rows and errored: the
+-- last row becomes a pager then, as for the battle cards.
+function commandCardSubMenu(numberSelection, page)
   nilChoices()
 
   -- PIP SELECTION
@@ -220,45 +223,67 @@ function commandCardSubMenu(numberSelection)
     selectedCards = commandCardSelection
   end
 
-  local validCCs = Deck:getCommandsByFactionAndUnits(
-    selectedFaction,
-    selectedCommanders
-  )
-
-  local index = 1
-  for _, potentialCC in ipairs(validCCs) do
+  local entries = {}
+  for _, potentialCC in ipairs(Deck:getCommandsByFactionAndUnits(selectedFaction, selectedCommanders)) do
     if potentialCC.pip == pipSelected then
-      local availableCard = potentialCC.name
-      local selected = false
-      for _, card in ipairs(selectedCards) do
-        if availableCard == card then
-          selected = true
-          break
-        end
-      end
-      _G["choiceSubMenu"..index] = function()
-        selectCommandCard(isContingencies, availableCard, numberSelection)
-      end
-      local aColor = {0.1764,0.1764,0.1764,0.01}
-      if selected then
-        aColor = {0,1,1,0.5}
-      end
-      local aFontColor = {0,0,0,100}
-      if selected then
-        aFontColor = {0,0,0,2}
-      end
-      setChoiceAttributes(
-        index,
-        availableCard,
-        "choiceSubMenu"..index,
-        aColor,
-        aFontColor
-      )
-      index = index + 1
+      table.insert(entries, potentialCC.name)
     end
   end
+  local perPage, pages = choicePaging(#entries)
+  page = page or 1
+  if page > pages then
+    page = 1
+  end
+
+  local index = 1
+  for n = (page - 1) * perPage + 1, math.min(page * perPage, #entries) do
+    local availableCard = entries[n]
+    local selected = false
+    for _, card in ipairs(selectedCards) do
+      if availableCard == card then
+        selected = true
+        break
+      end
+    end
+    _G["choiceSubMenu"..index] = function()
+      selectCommandCard(isContingencies, availableCard, numberSelection, page)
+    end
+    local aColor = {0.1764,0.1764,0.1764,0.01}
+    local aFontColor = {0,0,0,100}
+    if selected then
+      aColor = {0,1,1,0.5}
+      aFontColor = {0,0,0,2}
+    end
+    setChoiceAttributes(index, availableCard, "choiceSubMenu"..index, aColor, aFontColor)
+    index = index + 1
+  end
+  setChoicePager(pages, page, function(p) commandCardSubMenu(numberSelection, p) end)
 
   updateButtons()
+end
+
+-- Rows per page and pages for a list of n entries: when the list does not
+-- fit, the last row is the pager.
+function choicePaging(n)
+  if n > CHOICE_ROWS then
+    local perPage = CHOICE_ROWS - 1
+    return perPage, math.ceil(n / perPage)
+  end
+  return CHOICE_ROWS, 1
+end
+
+-- The pager on the last row, when there is more than one page; open(p)
+-- shows page p.
+function setChoicePager(pages, page, open)
+  if pages <= 1 then return end
+  local previousPage = (page - 2) % pages + 1
+  local nextPage = page % pages + 1
+  _G.choicePagePrev = function() open(previousPage) end
+  _G.choicePageNext = function() open(nextPage) end
+  selectionEntry[CHOICE_ROWS].pager = {
+    { entryName = "< PREV", clickFunction = "choicePagePrev", offset =  PAGER_OFFSET },
+    { entryName = "NEXT >", clickFunction = "choicePageNext", offset = -PAGER_OFFSET },
+  }
 end
 
 function objectiveSubMenu()
@@ -281,12 +306,7 @@ function battlefieldCardSubMenu(selectedType, page)
   local entries = Deck:getBattleCardNamesByType(selectedType, selectedScenario)
   nilChoices()
 
-  local perPage = CHOICE_ROWS
-  local pages = 1
-  if #entries > CHOICE_ROWS then
-    perPage = CHOICE_ROWS - 1
-    pages = math.ceil(#entries / perPage)
-  end
+  local perPage, pages = choicePaging(#entries)
   page = page or 1
   if page > pages then
     page = 1
@@ -316,20 +336,7 @@ function battlefieldCardSubMenu(selectedType, page)
     j = j + 1
   end
 
-  if pages > 1 then
-    local previousPage = (page - 2) % pages + 1
-    local nextPage = page % pages + 1
-    _G.choicePagePrev = function()
-      battlefieldCardSubMenu(selectedType, previousPage)
-    end
-    _G.choicePageNext = function()
-      battlefieldCardSubMenu(selectedType, nextPage)
-    end
-    selectionEntry[CHOICE_ROWS].pager = {
-      { entryName = "< PREV", clickFunction = "choicePagePrev", offset =  PAGER_OFFSET },
-      { entryName = "NEXT >", clickFunction = "choicePageNext", offset = -PAGER_OFFSET },
-    }
-  end
+  setChoicePager(pages, page, function(p) battlefieldCardSubMenu(selectedType, p) end)
 
   updateButtons()
 end
@@ -345,7 +352,7 @@ function setChoiceAttributes(numberSelect, entryName, clickFunction, color, font
     selectionEntry[numberSelect].fontColor = fontColor
 end
 
-function selectCommandCard(isContingencies, selectedCard, subMenuIndex)
+function selectCommandCard(isContingencies, selectedCard, subMenuIndex, page)
     local selectedCards
 
     if isContingencies then
@@ -357,13 +364,13 @@ function selectCommandCard(isContingencies, selectedCard, subMenuIndex)
     for i, n in ipairs(selectedCards) do
       if n == selectedCard then
         table.remove(selectedCards, i)
-        commandCardSubMenu(subMenuIndex)
+        commandCardSubMenu(subMenuIndex, page)
         return
       end
     end
 
     table.insert(selectedCards, selectedCard)
-    commandCardSubMenu(subMenuIndex)
+    commandCardSubMenu(subMenuIndex, page)
 end
 
 function toggleBattlefieldCard(battlefieldCardType, selectedBattlefieldCard, page)

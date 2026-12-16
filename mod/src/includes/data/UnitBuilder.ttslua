@@ -22,14 +22,24 @@ function onSave()
   return JSON.encode(__state)
 end
 
+-- JSON turns the slot-indexed tables into string keys: back to numbers.
+local function numberKeys(t)
+  local out = {}
+  for k, v in pairs(t or {}) do out[tonumber(k) or k] = v end
+  return out
+end
+
 function _onLoadShared(state)
   self.interactable = false
   if state ~= "" then
     __state = JSON.decode(state)
+    __state.upgrades = numberKeys(__state.upgrades)
+    __state.guids = __state.guids or {}
+    __state.guids.upgrades = numberKeys(__state.guids.upgrades)
   end
   if __state.faction then
     if __state.unit then
-      _listUpgrades(__state.unit)
+      _restoreAfterLoad()
     else
       _addOrCopy()
     end
@@ -166,8 +176,8 @@ function _initializeFrom(faction, name, upgrades)
   _rotateAsExpected()
   __state.faction = faction
   __state.unit = _deck:getUnitByFactionAndName(faction, name)
-  _listUpgrades(__state.unit)
-  _drawUpgradeUI(upgrades)
+  -- drawn once, with the previous template's upgrades
+  _listUpgrades(__state.unit, upgrades)
 end
 
 function _listRanks()
@@ -336,7 +346,46 @@ function _listUnits(rank)
   })
 end
 
-function _listUpgrades(unit)
+-- What a unit card carries that a save does not keep: its points, its X,
+-- and being out of reach.
+function _equipUnitCard(card, unit)
+  card.interactable = false
+  card.setVar("ptCost", unit.points or 0)
+  card.createButton({
+    click_function = "_listRanks",
+    function_owner = self,
+    label          = "X",
+    tooltip        = "Remove unit",
+    position       = {-0.7, 0.5, -1.4},
+    width          = 140,
+    height         = 180,
+    font_size      = 100,
+    color          = {1, 0, 0},
+    font_color     = {1, 1, 1},
+  })
+end
+
+-- After a save or an undo: the unit card and the upgrade cards are on the
+-- table already, only what a save does not keep is put back. It used to
+-- spawn a new unit card, which destroyed the upgrades chosen.
+function _restoreAfterLoad()
+  local card = getObjectFromGUID(__state.guids.unit or "")
+  if card == nil then
+    return _listUpgrades(__state.unit)
+  end
+  _equipUnitCard(card, __state.unit)
+  for slotIndex, guid in pairs(__state.guids.upgrades) do
+    local upgradeCard = getObjectFromGUID(guid)
+    local upgrade = __state.upgrades[slotIndex]
+    if upgradeCard ~= nil and upgrade ~= nil then
+      _equipUpgradeCard(upgradeCard, upgrade, slotIndex, _isRequired(upgrade))
+    end
+  end
+  _page.upgrades = {}
+  _drawUpgradeUI()
+end
+
+function _listUpgrades(unit, startingUpgrades)
   local name = unit.name
   if unit.title then
     name = name .. " " .. unit.title
@@ -354,23 +403,10 @@ function _listUpgrades(unit)
   )
   position.y = self.getPosition().y + 0.35
 
-  card.interactable = false
   card.setPosition(position)
   card.setRotation({0, rotation.y + 180, 0})
   card.setScale({0.83, 1, 0.83})
-  card.setVar("ptCost", unit.points or 0)
-  card.createButton({
-    click_function = "_listRanks",
-    function_owner = self,
-    label          = "X",
-    tooltip        = "Remove unit",
-    position       = {-0.7, 0.5, -1.4},
-    width          = 140,
-    height         = 180,
-    font_size      = 100,
-    color          = {1, 0, 0},
-    font_color     = {1, 1, 1},
-  })
+  _equipUnitCard(card, unit)
 
   _clearUnit()
   __state.unit = unit
@@ -392,7 +428,16 @@ function _listUpgrades(unit)
   __state.slots = slots
 
   _page.upgrades = {}
-  _drawUpgradeUI()
+  _drawUpgradeUI(startingUpgrades)
+end
+
+function _isRequired(upgrade)
+  for _, required in ipairs(__state.unit.required or {}) do
+    if upgrade.name:upper() == required:upper() then
+      return true
+    end
+  end
+  return false
 end
 
 function _drawUpgradeUI(startingUpgrades)
@@ -401,9 +446,12 @@ function _drawUpgradeUI(startingUpgrades)
   -- TODO: Compute synethetic slots (additional upgrade slots granted by stuff).
   local slots = tablex.shallow(__state.slots)
 
-  if not startingUpgrades then
-    startingUpgrades = tablex.shallow(__state.unit.required or {})
+  -- The unit's required upgrades always, and those asked for (a clone).
+  local wanted = tablex.shallow(__state.unit.required or {})
+  for _, name in ipairs(startingUpgrades or {}) do
+    table.insert(wanted, name)
   end
+  startingUpgrades = wanted
   if #startingUpgrades > 0 then
     _preSelectUpgrades(slots, startingUpgrades)
   end
@@ -462,13 +510,22 @@ function _correctStringLength2(input)
   return size
 end
 
+-- Fills the empty slots with the upgrades named. One already in a slot (a
+-- required one, or after a load) is not placed twice, and a filled slot is
+-- never overwritten: the state could name one card while another lay there.
 function _preSelectUpgrades(slots, upgrades)
   local match = {}
   for _, upgrade in ipairs(upgrades) do
     match[upgrade:upper()] = 1
   end
+  for _, upgrade in pairs(__state.upgrades) do
+    match[upgrade.name:upper()] = nil
+  end
   for index, slot in ipairs(slots) do
-    local allowed = _deck:getUpgradesByType(slot, __state.unit)
+    local allowed = {}
+    if not __state.upgrades[index] then
+      allowed = _deck:getUpgradesByType(slot, __state.unit)
+    end
     for _, upgrade in ipairs(allowed) do
       local name = upgrade.name:upper()
       if match[name] then
@@ -484,18 +541,7 @@ function _drawUpgradeSlot(name, slotIndex)
   local upgrade = __state.upgrades[slotIndex]
   if upgrade then
     if not __state.guids.upgrades[slotIndex] then
-      local isRequired = false
-      for _, required in ipairs(__state.unit.required or {}) do
-        if upgrade.name:upper() == required:upper() then
-          isRequired = true
-          break
-        end
-      end
-      local card = _spawnUpgradeCard(
-        upgrade,
-        slotIndex,
-        isRequired
-      )
+      local card = _spawnUpgradeCard(upgrade, slotIndex, _isRequired(upgrade))
       __state.guids.upgrades[slotIndex] = card.getGUID()
     end
     return
@@ -607,12 +653,18 @@ function _spawnUpgradeCard(upgrade, slotIndex, isRequired)
   position.y = position.y + 0.35
   rotation.y = rotation.y + 180
 
-  card.interactable = false
   card.setPosition(position)
   card.setRotation(rotation)
-  card.setVar("ptCost", upgrade.points or 0)
   card.setScale({0.83, 0.83, 0.83})
+  _equipUpgradeCard(card, upgrade, slotIndex, isRequired)
+  return card
+end
 
+-- What an upgrade card carries that a save does not keep (see
+-- _equipUnitCard).
+function _equipUpgradeCard(card, upgrade, slotIndex, isRequired)
+  card.interactable = false
+  card.setVar("ptCost", upgrade.points or 0)
   if not isRequired then
     local callback = "destroyUpgrade" .. slotIndex
     _G[callback] = function()
@@ -631,8 +683,6 @@ function _spawnUpgradeCard(upgrade, slotIndex, isRequired)
       tooltip        = "Remove",
     })
   end
-
-  return card
 end
 
 function _removeUpgrade(slotIndex)
