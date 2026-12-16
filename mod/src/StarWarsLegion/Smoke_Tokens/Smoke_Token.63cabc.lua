@@ -151,13 +151,21 @@ function groundY()
   local lowest = nil
   for _, h in ipairs(hits or {}) do
     local o = h.hit_object
+    -- Not the TABLE itself: under a battlefield mat it lies 0.5" below the
+    -- ground the token stands on, and taken as the floor it made every token
+    -- on a map stack a second volume under the table (measured 16/12/2026).
     if o and o ~= self
        and o.held_by_color == nil
-       and o.getName() ~= "Smoke Volume" then
+       and o.getName() ~= "Smoke Volume"
+       and o.getName() ~= "TABLE" then
       if lowest == nil or h.point.y < lowest then lowest = h.point.y end
     end
   end
-  return lowest or (p.y - 0.4)   -- nothing hit: assume the token sits on the table
+  -- Nothing hit: the token lies on the ground itself (the ray starts just
+  -- under the token, inside what it lies on: the mat, the table). The ground
+  -- is then the token's own underside: 0.4 lower (as it was) made every token
+  -- lying flat stack a second volume under the table, unseen but emitting.
+  return lowest or p.y
 end
 
 -- Column geometry at drop time: the base height of the HEAD volume, the only
