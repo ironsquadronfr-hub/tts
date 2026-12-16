@@ -47,6 +47,7 @@ local STEP = 15              -- degrees per A/E
 local TOPPLED = 60           -- degrees
 local CHECK_EVERY = 1        -- seconds, self-righting check
 local PRONG_TAG = "FlyingStandProng"
+local FLIPPED_TAG = "Flipped"       -- set by the mini script on F (MiniShared)
 
 local COS_TOPPLED = math.cos(math.rad(TOPPLED))
 local ROTATE_LEFT = Player.Action.RotateIncrementalLeft
@@ -272,12 +273,119 @@ end
 
 local function rightIfToppled()
   if busy or not self.resting or self.held_by_color or self.getLock() then return end
+  if self.hasTag(FLIPPED_TAG) then return end   -- turned over on purpose (F)
   local up = self.getTransformUp()
   if up.y > COS_TOPPLED then return end
   local f = self.getTransformForward()
   if math.abs(f.y) > 0.95 then f = { x = -up.x, z = -up.z } end   -- lying on its face: use the top
   self.setRotation({ 0, math.deg(atan2(f.x, f.z)) % 360, 0 })
   self.setPosition(self.getPosition() + Vector(0, 0.3, 0))
+end
+
+-- Turned over on purpose (F), like any mini: a mini rests on its base, its
+-- sculpt (no collider) sinking into the table. The stand does the same, on
+-- its hub: the pieces above the hub, the stem (its two twins) and the ship's
+-- two models, all with a collider, are taken off as F is pressed
+-- (they would otherwise hold the stand up on the table, measured), and
+-- parked locked far above the table, each with its place on the hub in a
+-- tag (so through a save or an undo). They are put back when it is turned
+-- over again. The stand is never locked for it: TTS refuses F on a locked
+-- object (measured), so it could not be turned back. The mini script sets
+-- the "Flipped" tag (MiniShared).
+local PARKED_PIECES = {
+  ["Flying Stand Stem (collision)"] = true,
+  ["Flying Stand Stem"] = true,   -- TTS gives the visual stem a collider too (measured)
+  ["Flying Stand Ship"] = true,
+}
+local PARKED_PREFIX = "FlyingStandParked:"
+local PARK_HEIGHT = 200
+
+local function rotate(R, v)
+  return { R[1][1] * v[1] + R[1][2] * v[2] + R[1][3] * v[3],
+           R[2][1] * v[1] + R[2][2] * v[2] + R[2][3] * v[3],
+           R[3][1] * v[1] + R[3][2] * v[2] + R[3][3] * v[3] }
+end
+
+local function parkedTags()
+  local list = {}
+  for _, t in ipairs(self.getTags()) do
+    if t:sub(1, #PARKED_PREFIX) == PARKED_PREFIX then list[#list + 1] = t end
+  end
+  return list
+end
+
+local function parkPieces()
+  if #parkedTags() > 0 then return end
+  local hp, R = self.getPosition(), matrix(self.getRotation())
+  local Rt = transpose(R)
+  local list = self.getAttachments()
+  for i = #list, 1, -1 do                  -- from the end: indexes stay valid
+    if PARKED_PIECES[list[i].name] then
+      local o = self.removeAttachment(list[i].index)
+      if o then
+        local op = o.getPosition()
+        local rp = rotate(Rt, { op.x - hp.x, op.y - hp.y, op.z - hp.z })
+        local rr = euler(mul(Rt, matrix(o.getRotation())))
+        o.setLock(true)
+        o.setPosition(hp + Vector(0, PARK_HEIGHT, 0))
+        self.addTag(string.format("%s%s:%.4f:%.4f:%.4f:%.3f:%.3f:%.3f", PARKED_PREFIX, o.getGUID(),
+          rp[1], rp[2], rp[3], rr[1], rr[2], rr[3]))
+      end
+    end
+  end
+end
+
+local function restorePieces()
+  local hp, R = self.getPosition(), matrix(self.getRotation())
+  for _, tag in ipairs(parkedTags()) do
+    self.removeTag(tag)
+    local f = {}
+    for v in tag:sub(#PARKED_PREFIX + 1):gmatch("[^:]+") do f[#f + 1] = v end
+    local o = getObjectFromGUID(f[1])
+    if o ~= nil then
+      local d = rotate(R, { tonumber(f[2]), tonumber(f[3]), tonumber(f[4]) })
+      o.setRotation(euler(mul(R, matrix({ tonumber(f[5]), tonumber(f[6]), tonumber(f[7]) }))))
+      o.setPosition({ hp.x + d[1], hp.y + d[2], hp.z + d[3] })
+      self.addAttachment(o)
+    end
+  end
+end
+
+-- F lets TTS turn the stand over as it turns any mini over; it falls on
+-- its hub. Turned back, the pieces go back on once it stands upright again
+-- (TTS's turn takes about a second, measured): put back while it is still
+-- upside down, the ship and the stem would be driven into the table.
+local function restoreWhenUpright()
+  Wait.condition(function()
+    if self ~= nil and not self.hasTag(FLIPPED_TAG) then restorePieces() end
+  end, function()
+    local ok, up = pcall(function() return self.getTransformUp().y end)
+    return not ok or up > 0.97
+  end, 5, function()
+    if self ~= nil and not self.hasTag(FLIPPED_TAG) then restorePieces() end
+  end)
+end
+
+local _standPrevOnRotate = onRotate
+function onRotate(spin, flip, player_color, old_spin, old_flip)
+  if _standPrevOnRotate then
+    _standPrevOnRotate(spin, flip, player_color, old_spin, old_flip)
+  end
+  if flip == old_flip then return end
+  if flip > 90 and flip < 270 then
+    parkPieces()
+  else
+    restoreWhenUpright()
+  end
+end
+
+local _standPrevOnDestroy = onDestroy
+function onDestroy()
+  if _standPrevOnDestroy then _standPrevOnDestroy() end
+  for _, tag in ipairs(parkedTags()) do
+    local o = getObjectFromGUID(tag:sub(#PARKED_PREFIX + 1):match("^[^:]+"))
+    if o then o.destruct() end
+  end
 end
 
 -- Started when the script loads, not in onLoad: in the mod this script is
