@@ -391,7 +391,8 @@ end
 
 ----------------------------------------------------------------------------
 -- The chooser: a TTS 2.0 window (Visual UI) in each player's own theme, the
--- Stable card on the left, the Beta card on the right. A window, not a full
+-- Stable card on the left, the Beta card on the right, alike: neither is
+-- pushed over the other. A window, not a full
 -- screen: the mods' screen UI is drawn over TTS's own, and the toolbars and
 -- the network shield (TTS 2.0 asks there before a mod downloads anything)
 -- must stay in sight and clickable. Only the host's click counts;
@@ -409,11 +410,18 @@ local NETWORK_WAIT = '{en}TTS asks for your permission before a mod downloads an
   .. ' version sur GitHub, où l\'équipe la publie (raw.githubusercontent.com). La question ne sera posée qu\'une fois.'
 local WAITING = '{en}The host is choosing the mod version.{fr}L\'hôte choisit la version du mod.'
 
+-- A card is lit under the host's mouse, the picture brought up from DIM and
+-- its button marked, and a click anywhere on it chooses: as the two halves
+-- of the old full-screen chooser did. Everyone sees the host's hover.
+local DIM = 0.7
+
 local function chooserCard(nodes, id, art, tagline, label, appearance)
   nodes[id] = {component = 'tts.stack', props = {gap = 10}, style = {width = 330, align = 'center'},
+    events = {['pointer-enter'] = {callback = 'loaderEnter'}, ['pointer-exit'] = {callback = 'loaderExit'},
+      ['pointer-down'] = {callback = 'loaderCardDown'}, ['pointer-up'] = {callback = 'loaderCardUp'}},
     children = {id .. 'Art', id .. 'Tag', id .. 'Btn'}}
   nodes[id .. 'Art'] = {component = 'tts.image', props = {image = CHOOSER_ART .. art, scale = 'crop'},
-    style = {width = 330, height = 300, radius = 8}}
+    style = {width = 330, height = 300, radius = 8, opacity = DIM, transition = 0.15}}
   nodes[id .. 'Tag'] = {component = 'tts.text', props = {text = tagline},
     style = {color = '$theme.secondaryText', fontSize = 15, textAlign = 'center'}}
   nodes[id .. 'Btn'] = {component = 'tts.button', props = {label = label, appearance = appearance},
@@ -461,7 +469,7 @@ local function chooserDocument()
   }
   chooserCard(nodes, 'stable', 'loader_choice_stable_v1.jpg',
     '{en}Recommended · tested by the community{fr}Recommandée · testée par la communauté',
-    '{en}Load Stable{fr}Charger la Stable', 'primary')
+    '{en}Load Stable{fr}Charger la Stable', 'standard')
   chooserCard(nodes, 'beta', 'loader_choice_beta_v1.jpg',
     '{en}New features · help us test them{fr}Nouveautés · aidez-nous à les tester',
     '{en}Load Beta{fr}Charger la Bêta', 'standard')
@@ -520,10 +528,46 @@ function onPlayerChangeColor(color)
   relayEvent('onPlayerChangeColor', color)
 end
 
+-- The card an event comes from: the card itself or one of its parts.
+local function chooserCardOf(event)
+  local id = tostring(event.id)
+  return id:sub(1, 4) == 'beta' and 'beta' or 'stable'
+end
+
+local function lightCard(card, lit)
+  VisualUI.setStyle(card .. 'Art', 'opacity', lit and 1 or DIM)
+  VisualUI.setProperty(card .. 'Btn', 'selected', lit)
+end
+
+function loaderEnter(player, event)
+  if player.host and chooserOpen then lightCard(chooserCardOf(event), true) end
+end
+
+local pressedCard = nil
+
+function loaderExit(player, event)
+  if player.host and chooserOpen then lightCard(chooserCardOf(event), false) end
+  pressedCard = nil
+end
+
+-- A primary click anywhere on a card: pressed AND released on it. A release
+-- alone is no click (measured: a press elsewhere, released over a card,
+-- chose it). Its button's own click counts too, and the second one finds
+-- the chooser closed.
+function loaderCardDown(_, event)
+  pressedCard = event.value == 0 and chooserCardOf(event) or nil
+end
+
+function loaderCardUp(player, event)
+  local card = pressedCard
+  pressedCard = nil
+  if event.value == 0 and card == chooserCardOf(event) then loaderChoose(player, event) end
+end
+
 function loaderChoose(player, event)
   if not player.host or not chooserOpen then return end
   chooserOpen = false
-  state.channel = (event.id == 'betaBtn') and 'beta' or 'stable'
+  state.channel = chooserCardOf(event)
   VisualUI.setProperty('stableBtn', 'enabled', false)
   VisualUI.setProperty('betaBtn', 'enabled', false)
   say(player.steam_name .. ' chose ' .. state.channel)
