@@ -750,9 +750,8 @@ function listImportButtonClicked()
 end
 
 function _calculatePoints()
-  -- Called for every object destroyed or moving between zones anywhere on the
-  -- table: before this list builder is set up (or once its zone or counter
-  -- is gone) there is nothing to count, and it used to raise each time.
+  -- Before this list builder is set up (or once its zone or counter is
+  -- gone) there is nothing to count, and it used to raise each time.
   local zone = __state and __state.guids and getObjectFromGUID(__state.guids.cardZone)
   if not zone then return end
   local total = 0
@@ -773,17 +772,35 @@ function _calculatePoints()
   if counter then counter.setValue(total) end
 end
 
--- TODO: This is terrible performance wise.
+-- Every object destroyed anywhere on the table, and every one crossing any
+-- zone, reached this builder: during an import, each of the dozens of
+-- objects spawned and moved recounted the whole card zone, in both builders.
+-- Now only this builder's card zone counts, and the recount runs once per
+-- frame however many events came in it. A destroyed object can no longer be
+-- told apart (it may have been one of our cards): it asks for a recount too,
+-- still once per frame.
+local pointsQueued = false
+local function queuePoints()
+  if pointsQueued then return end
+  pointsQueued = true
+  Wait.frames(function()
+    pointsQueued = false
+    _calculatePoints()
+  end, 1)
+end
+
+local function isCardZone(zone)
+  return zone ~= nil and __state and __state.guids and zone.getGUID() == __state.guids.cardZone
+end
+
 function onObjectDestroyed()
-  _calculatePoints()
+  queuePoints()
 end
 
--- TODO: This is terrible performance wise.
-function onObjectLeaveScriptingZone()
-  _calculatePoints()
+function onObjectLeaveScriptingZone(zone)
+  if isCardZone(zone) then queuePoints() end
 end
 
--- TODO: This is terrible performance wise.
-function onObjectEnterScriptingZone()
-  _calculatePoints()
+function onObjectEnterScriptingZone(zone)
+  if isCardZone(zone) then queuePoints() end
 end
