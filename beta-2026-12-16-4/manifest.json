@@ -1,0 +1,75 @@
+{
+  "version": "beta-2026-12-16-4",
+  "brain": "brain.lua",
+  "ui": "ui.xml",
+  "objects": "objects.jsonl",
+  "uiAssets": [
+    {
+      "name": "uiWelcomePanel",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/ui_welcome_panel_v2.png"
+    },
+    {
+      "name": "uiButton",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/ui_button_v2.png"
+    },
+    {
+      "name": "uiButtonActive",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/ui_button_active_v2.png"
+    },
+    {
+      "name": "uiTab",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/ui_tab_v2.png"
+    },
+    {
+      "name": "uiTabActive",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/ui_tab_active_v2.png"
+    },
+    {
+      "name": "losPanelPlate",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/los-panel-pill.png"
+    },
+    {
+      "name": "progressPill",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/import-toast-pill.png"
+    },
+    {
+      "name": "progressTrack",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/import-toast-track.png"
+    },
+    {
+      "name": "progressFill",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/import-toast-fill.png"
+    },
+    {
+      "name": "swlLogo",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/swl-logo-v1.png",
+      "type": 0
+    },
+    {
+      "name": "swlVeilBackdrop",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/veil-backdrops/swl-backdrop-1.jpg",
+      "type": 0
+    },
+    {
+      "name": "PalpatinePoster",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/e9ef8988b4bde0cb1dbe.png"
+    },
+    {
+      "name": "navyPoster",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/3aab892cb30026762689.jpg"
+    },
+    {
+      "name": "ObiWanPoster",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/3ae827d6ca1058d7abff.jpg"
+    },
+    {
+      "name": "rangeRuler",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/6c91609fbf40b601d50b.png"
+    },
+    {
+      "name": "overlayToggleIcon",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/iron_squadron_logo_v2.png"
+    }
+  ],
+  "brainState": ""
+}
