@@ -305,5 +305,5 @@ function showPoiOverlay(show)
 end
 
 -- For the screen's script: the POIs of a mission put on the map.
-ComputerPlaceMissionPois = function(bag, cardName, onDone) return placeMissionPois(bag, cardName, onDone) end
+ComputerPlaceMissionPois = placeMissionPois
 COMPUTER_MISSION_POI_TAG = MISSION_POI_TAG

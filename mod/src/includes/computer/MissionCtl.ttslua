@@ -85,7 +85,7 @@ function Stack.dropReshuffled(seat, kind)
   local m = game.mission
   m.replacedOwners = m.replacedOwners or {} -- a save of before has none
   for _, slot in ipairs(Stack.KIND_SLOTS[kind] or {}) do
-    local names, owners = m.replaced[slot] or {}, (m.replacedOwners or {})[slot] or {}
+    local names, owners = m.replaced[slot] or {}, m.replacedOwners[slot] or {}
     local keptNames, keptOwners = {}, {}
     for i, name in ipairs(names) do
       if owners[i] ~= seat then
@@ -479,7 +479,12 @@ local function inFrontOfScreen(p)
 end
 
 function onObjectDrop(color, obj)
-  if obj.type ~= "Card" or flow == nil or flow.mission ~= "cards" then return end
+  if obj.type ~= "Card" then return end
+  -- Read and forgotten at every drop: kept, every card ever picked up on the
+  -- table stayed in this table for the whole game.
+  local from = pickedFrom[obj.getGUID()]
+  pickedFrom[obj.getGUID()] = nil
+  if flow == nil or flow.mission ~= "cards" then return end
   if not inFrontOfScreen(obj.getPosition()) then return end
   local name = obj.getName()
   local ok, why = computerSetManualCard(name ~= "" and name or "a card", color)
@@ -488,7 +493,6 @@ function onObjectDrop(color, obj)
     pcall(function() broadcastToColor(why, color, {1, 0.6, 0.4}) end)
   end
   -- back where the player took it from
-  local from = pickedFrom[obj.getGUID()]
   if from then
     obj.setPositionSmooth(from.pos, false, true)
     obj.setRotationSmooth(from.rot, false, true)

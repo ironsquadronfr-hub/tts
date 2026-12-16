@@ -11,10 +11,6 @@ require('!/GameData')
 -- battlefieldTable, mountZone, dataDiskMount, gameController, zonesGUIDs. The
 -- game's data object is looked up at each use (see !/GameData).
 
-function togglePoiSnap()
-    Brain().call("togglePoiSnapPoints")
-end
-
 -- WebRequest responses aren't guaranteed to be valid JSON (a dead/expired
 -- link can return an HTML error page instead), so JSON.decode needs a pcall
 -- guard wherever we feed it a network response - otherwise a single broken
@@ -90,11 +86,8 @@ function flipMap()
     end
 end
 
-function spawnCustomMap(selectedMap, selectedCartridgeObj, mapMenuCallback, clearZone)
-
-    if clearZone ~= false then
-        clearZones()
-    end
+function spawnCustomMap(selectedMap, selectedCartridgeObj)
+    clearZones()
 
     -- clone cartridge
     local selectedCartridgeObjClone = selectedCartridgeObj.clone({
@@ -103,7 +96,7 @@ function spawnCustomMap(selectedMap, selectedCartridgeObj, mapMenuCallback, clea
 
     -- get guid
     local selectedCartridgeTable = selectedCartridgeObj.getObjects()
-
+    local selectedGUID
     for i, entry in pairs(selectedCartridgeTable) do
         if entry.name == selectedMap then
             selectedGUID = entry.guid
@@ -251,24 +244,12 @@ function spawnMapFromCartridge(selectedCartridge, onDone)
     pumpStep()
 end
 
+-- Empties the battlefield zone. A piece pulled out of a cartridge by hand
+-- goes back into it: the cartridge must not lose it to a clear.
 function clearZones()
-    clearMap()
-end
-
-function clearMap()
-
-    --Get a list of any objects which are inside of the zone.
-    local objectsInZone = battlefieldZone.getObjects()
-
-    --Check if the table we made is empty due to the zone being empty
-    if #objectsInZone > 0 then
-        --If it isn't empty, we use a for loop to look at each entry in the list
-        for _, object in ipairs(objectsInZone) do
-            -- destroy object, but a piece pulled out of a cartridge by hand
-            -- goes back into it: the cartridge must not lose it to a clear
-            if object ~= battlefieldTable and not isTableTrim(object) and not returnMapPiece(object) then
-                destroyObject(object)
-            end
+    for _, object in ipairs(battlefieldZone.getObjects()) do
+        if object ~= battlefieldTable and not isTableTrim(object) and not returnMapPiece(object) then
+            destroyObject(object)
         end
     end
 end
@@ -388,7 +369,7 @@ local function keptInCartridge(obj)
     -- a piece still under the table, on its way from a cartridge
     if obj.getPosition().y < 0 then return false end
     -- another data cartridge left on the battlefield
-    if obj.type == "Bag" and obj.getTable("battlefieldTint") ~= nil then return false end
+    if isMapCartridge(obj) then return false end
     for _, tag in ipairs(obj.getTags()) do
         if tag == COMPUTER_MISSION_POI_TAG or tag:find("^ComputerSetup") then return false end
     end
@@ -445,7 +426,7 @@ function loadMap()
     loadedCartridge = nil
 
     for i, obj in pairs(mountObjs) do
-        if obj.type == "Bag" and obj.getTable("battlefieldTint") ~= nil then
+        if isMapCartridge(obj) then
             loadedCartridge = obj
         end
     end
@@ -484,7 +465,7 @@ function placeTerrain(paObj, savedTransform)
     -- A cartridge holds where each piece goes in the piece's own script. A
     -- piece that cannot carry a script - Scarif Landing's notecard - goes where
     -- the map file put it; left where it landed, it hung in the air above the
-    -- table and, outside the battlefield zone, outlived clearMap.
+    -- table and, outside the battlefield zone, outlived clearZones.
     if (spawnPos == nil or spawnRot == nil) and savedTransform ~= nil then
       local t = savedTransform(paObj.guid)
       if t and t.posX then
@@ -1375,7 +1356,6 @@ function changeBattlefieldTint(tint)
     for _,unit in pairs(allUnits) do
         if unit.getCustomObject().type == 1 then
             unit.setColorTint(tint)
-            --unit.setTable("battlefieldTint", tint)
         end
     end
 end

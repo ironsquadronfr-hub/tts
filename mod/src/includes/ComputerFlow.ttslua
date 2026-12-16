@@ -23,7 +23,8 @@ ComputerFlow = {}
 COMPUTER_TABS = {"map", "mission", "setup", "game", "tools"}
 
 -- Mission steps, per kind of mission.
---   standard: decks -> blue -> reveal -> modify (MISSION_TURNS turns) -> side
+--   standard: decks -> blue -> reveal -> modify (COMPUTER_MODIFY_TURNS turns,
+--             which must stay equal to Mission's MISSION_TURNS) -> side
 --   recon:    decks -> blue -> side (cards drawn at random, hidden)
 --   manual:   cards -> blue -> side (cards dropped on the screen or picked)
 COMPUTER_MANUAL_SLOTS = 4
@@ -194,15 +195,11 @@ function ComputerFlow.keys(s)
       if s.setup ~= "placing" then
         add("placeAll")
         add("placeItem")
-      end
-      -- what is on the table may come from a switch or by hand: it can
-      -- always be cleared
-      if s.setup ~= "placing" then
+        -- what is on the table may come from a switch or by hand: it can
+        -- always be cleared
         add("clearSetup")
-      end
-      -- The game can start even if placing failed: players can still place
-      -- by hand, so a failed placement never blocks the table.
-      if s.setup ~= "placing" then
+        -- The game can start even if placing failed: players can still place
+        -- by hand, so a failed placement never blocks the table.
         add("startGame")
       end
     end
@@ -312,9 +309,7 @@ function ComputerFlow.press(s, id)
   local tab = id:match("^tab:(.+)$")
   if tab then
     s.tab = tab
-  elseif id == "back" then
-    s.tab = ComputerFlow.currentTab(s)
-  elseif id == "next" then
+  elseif id == "back" or id == "next" then
     s.tab = ComputerFlow.currentTab(s)
   elseif id == "loadMap" or id == "loadCartridge" then
     s.map = "loading"

@@ -165,10 +165,6 @@ function Mission:isRevealed()
   return self._first ~= nil
 end
 
-function Mission:turnsLeft()
-  return MISSION_TURNS - self._turn
-end
-
 function Mission:isBuilt()
   return self:isRevealed() and self._turn >= MISSION_TURNS
 end

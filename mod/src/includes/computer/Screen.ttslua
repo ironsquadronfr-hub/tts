@@ -367,7 +367,7 @@ function computerShowSource(source)
   elseif source == "cartridge" then
     local items = {}
     for _, obj in ipairs(mountZone.getObjects()) do
-      if obj.type == "Bag" and obj.getTable("battlefieldTint") ~= nil then
+      if isMapCartridge(obj) then
         local name = obj.getName()
         if name == "" or name == "Saved Map" then name = "Saved table (no name)" end
         items[#items + 1] = {name = name}

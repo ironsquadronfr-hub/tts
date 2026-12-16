@@ -55,12 +55,6 @@ function getBattlefieldRect()
   }
 end
 
-function isInsideBattlefield(pos)
-  local rect = getBattlefieldRect()
-  return pos.x >= rect.minX and pos.x <= rect.maxX
-    and pos.z >= rect.minZ and pos.z <= rect.maxZ
-end
-
 -- POI SNAP POINTS -----------------------------------------------------------
 
 POI_SNAP_TAG = "POI"
