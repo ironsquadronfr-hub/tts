@@ -275,6 +275,7 @@ function onload(saveData)
 
     -- LIST BUILDER info
     listBuilder = buildListBuilder()
+    spawnScripts = buildSpawnScripts()
 
     dieRollerInfo = {}
     dieRollerInfo.diePos = {}

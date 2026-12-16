@@ -88,10 +88,22 @@ function buildListBuilder()
     listBuilder.handPos.blue.pos = {8.50, 4.0, 58}
     listBuilder.handPos.blue.rot = {0,0,0}
 
-    -- The scripts every order token and unit leader gets (see !/SpawnList),
-    -- without their comments.
-    listBuilder.tokenScript = stripLuaComments(getObjectFromGUID("a57c41").getLuaScript())
-    listBuilder.modelMiniScript = stripLuaComments(getObjectFromGUID("99f1c8").getLuaScript())
-    listBuilder.miniSharedScript = getMiniSharedScript()
     return listBuilder
+end
+
+-- The scripts every order token and unit leader gets (see !/SpawnList),
+-- without their comments. Kept out of the listBuilder table: everyone who
+-- read a GUID or a position there got these ~110 KB copied too (each blank
+-- order token taken from its bag among them). Read one with spawnScript.
+function buildSpawnScripts()
+    return {
+        token = stripLuaComments(getObjectFromGUID("a57c41").getLuaScript()),
+        leader = stripLuaComments(getObjectFromGUID("99f1c8").getLuaScript()),
+        miniShared = getMiniSharedScript(),
+    }
+end
+
+-- Brain().call("spawnScript", "token" | "leader" | "miniShared")
+function spawnScript(name)
+    return spawnScripts[name]
 end

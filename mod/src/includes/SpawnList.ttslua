@@ -54,6 +54,11 @@ function initListSpawner(params)
   local mount = params.mount
   local unitTokens = params.unitTokens
   local scripts = params.scripts or {}
+  -- Read once per import (see spawnScript, in !/data/ListBuilder).
+  local brain = Brain()
+  local tokenScript = brain.call("spawnScript", "token")
+  local leaderScript = brain.call("spawnScript", "leader")
+  local miniSharedScript = brain.call("spawnScript", "miniShared")
 
   local function dealCommandCard(name, contingency)
     local card = deck:spawnCommandCard(name, contingency)
@@ -306,9 +311,9 @@ function initListSpawner(params)
           "\n baseSize = " .. luaString(pMiniTable.baseSize) ..
           "\n unitID = " .. luaNumber(pMiniTable.unitID) ..
           "\n unitIDTokenGUID = " .. luaString(pMiniTable.unitIDTokenGUID) ..
-          "\n" .. globals.modelMiniScript ..
+          "\n" .. leaderScript ..
           -- Behaviour shared by every scripted mini.
-          "\n" .. globals.miniSharedScript
+          "\n" .. miniSharedScript
 
         -- flying vehicle stand: its own script (A/E, self-righting) after the
         -- mini's, and the hub in the player's colour (TTS puts the tint in the
@@ -375,7 +380,7 @@ function initListSpawner(params)
       luaNumber(cData.selectedSpeed)
     )
     push(function()
-      tokenObj = respawnWithScript(tokenObj, luaScript .. globals.tokenScript)
+      tokenObj = respawnWithScript(tokenObj, luaScript .. tokenScript)
       return true
     end)
   end

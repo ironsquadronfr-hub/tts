@@ -283,7 +283,7 @@ function update_token(
     )
     -- The token respawns itself with its new script (see !/ScriptedSpawn);
     -- neither caller of update_token touches self afterward.
-    respawnWithScript(self, luaScript .. Brain().getTable("listBuilder").tokenScript)
+    respawnWithScript(self, luaScript .. Brain().call("spawnScript", "token"))
 end
 
 --[[ Grab a "Commander" token and place it next to the specified object --]]
