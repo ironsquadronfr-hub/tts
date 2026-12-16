@@ -437,8 +437,9 @@ function tableToolEquip(obj)
   equip(obj, w)
 end
 
-function tableToolsInit()
-  for _, obj in ipairs(getAllObjects()) do
+-- objects: the brain's load pass list; nil walks the table.
+function tableToolsInit(objects)
+  for _, obj in ipairs(objects or getAllObjects()) do
     pcall(tableToolEquip, obj)
   end
 end

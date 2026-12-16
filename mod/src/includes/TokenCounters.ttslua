@@ -235,10 +235,19 @@ function counterTokensOnNumberTyped(obj)
   return isCounter(obj)
 end
 
--- From the Global's onload: reloaded objects never go through onObjectSpawn.
-function counterTokensInit()
+-- From the brain's onload, before its pass over the table (objects is that
+-- pass's list, nil for a walk of its own): reloaded objects never go through
+-- onObjectSpawn.
+function counterTokensInit(objects)
   registry = {}
-  for _, o in ipairs(getAllObjects()) do register(o) end
+  if objects == nil then
+    for _, o in ipairs(getAllObjects()) do register(o) end
+  end
+end
+
+-- One object of the brain's load pass.
+function counterTokensRegister(o)
+  register(o)
 end
 
 function counterTokensOnObject(obj)

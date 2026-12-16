@@ -101,9 +101,15 @@ function onload(saveData)
 
     -- Saves, autosaves and undos reload objects that onObjectSpawn never sees.
     disinfectTable()
-    counterTokensInit()
-    miniUprightInit()
-    for _, obj in ipairs(getObjects()) do projectorIntangible(obj) end
+    -- One list of the table for every pass of this load: each used to walk
+    -- the table again (six walks at every load and every undo).
+    local onTable = getObjects()
+    counterTokensInit(onTable)
+    for _, obj in ipairs(onTable) do
+      counterTokensRegister(obj)
+      pcall(miniUprightWatch, obj)
+      projectorIntangible(obj)
+    end
 
     VERSION = "v5.0.0-beta"
 
@@ -560,16 +566,17 @@ function onload(saveData)
     commandTokenTrayData.blue.stack = "c9f9d0"
 
     -- standby tokens
-    standbyTokens()
+    standbyTokens(onTable)
 
     -- the dice, rules and token buttons of the table (see !/TableTools)
-    tableToolsInit()
+    tableToolsInit(onTable)
 
     -- deploy the deferred side-table furniture (paced, under the veil)
     initDeferredSetup()
 end
 
-function standbyTokens()
+-- objects: the load's list of the table (nil walks it).
+function standbyTokens(objects)
     -- The line-of-sight witness lines live in Global's vector lines, which a
     -- save keeps and a reload (or an undo) brings back with no attack to own
     -- them: wipe them like the rulers below.
@@ -584,11 +591,16 @@ function standbyTokens()
         ["Deployment Boundary"] = true, ["Maximum Move"] = true,
         ["Height Guide"] = true,
     }
-    for _, obj in ipairs(getAllObjects()) do
-        if obj.getVar("isAToken") == true then
-            obj.call("standby")
-        elseif swept[obj.getName()] then
+    -- Every order token cleared every highlight of the table on its
+    -- standby, a walk of the table each: the highlights are cleared once
+    -- here, and the tokens stand by on their own a frame after their load
+    -- (they load after the brain: it never found one here). Tokens kept in
+    -- a save from before still clear them themselves.
+    for _, obj in ipairs(objects or getAllObjects()) do
+        if swept[obj.getName()] then
             destroyObject(obj)
+        else
+            obj.highlightOff()
         end
     end
 end

@@ -20,6 +20,12 @@ function onload()
     _G.isAToken = true
     setTemplateVariables()
     initialize()
+    -- The unit is looked for a frame later, once the leaders have loaded
+    -- too: at once, a save or an undo always found none, and every token
+    -- came back with the red "no unit" button until clicked. The brain has
+    -- cleared every highlight of the table for all the tokens (see its
+    -- standbyTokens), so this standby skips that walk.
+    Wait.frames(standbyAfterLoad, 1)
   end
 end
 
@@ -160,6 +166,14 @@ function standby()
 
     getEligibleUnit()
 
+    createStandbyButtons()
+end
+
+-- standby, without clearing the highlights of the whole table (see onload).
+function standbyAfterLoad()
+    self.clearButtons()
+    clearTemplates()
+    getEligibleUnit()
     createStandbyButtons()
 end
 ------------------------------------------------- ACTIVATE ------------------------------------------------------------

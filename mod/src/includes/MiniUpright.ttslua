@@ -121,9 +121,10 @@ function miniUprightWatch(obj)
   end
 end
 
--- On load: the minis of the table, registered again.
-function miniUprightInit()
-  for _, obj in ipairs(getAllObjects()) do
+-- On load: the minis of the table, registered again (objects: the brain's
+-- load pass list; nil walks the table).
+function miniUprightInit(objects)
+  for _, obj in ipairs(objects or getAllObjects()) do
     pcall(miniUprightWatch, obj)
   end
 end
