@@ -1,22 +1,14 @@
 tablex = {
-  isArray = function(input)
-    return #input > 0 and next(input, #input) == nil
-  end,
-
+  -- A one-level copy of input (nil stays nil).
   shallow = function(input)
-    if input then
-      if #input > 0 and next(input, #input) == nil then
-        return {table.unpack(input)}
-      else
-        local copy = {}
-        for k, v in pairs(input) do
-          copy[k] = v
-        end
-        return copy
-      end
-    else
+    if not input then
       return nil
     end
+    local copy = {}
+    for k, v in pairs(input) do
+      copy[k] = v
+    end
+    return copy
   end,
 
   forEach = function(input, callback)

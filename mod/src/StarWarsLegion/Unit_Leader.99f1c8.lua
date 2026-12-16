@@ -16,7 +16,6 @@ function setUp()
     moveState = false
     silhouetteState = false
     locks = {}
-    lockState = false
     startPosition = nil
     startRotation = nil
 
@@ -57,7 +56,10 @@ end
 
 function resetUnitButtons()
     self.clearButtons()
-    data = {click_function = "clearCohesionRuler", function_owner = self, label = unitID, position = unitIDButtonPos , scale = {0.5, 0.5, 0.5}, width = 1, height = 1, font_size = 300, color = {0.7573, 0.7573, 0.7573, 0.01}, font_color = {1, 1, 1, 100}}
+    -- The buttons are new: the oblong fix has to place them again (an order
+    -- token resets every enemy leader's buttons).
+    oblongButtonFixScheduled = false
+    local data = {click_function = "clearCohesionRuler", function_owner = self, label = unitID, position = unitIDButtonPos , scale = {0.5, 0.5, 0.5}, width = 1, height = 1, font_size = 300, color = {0.7573, 0.7573, 0.7573, 0.01}, font_color = {1, 1, 1, 100}}
 
     addLockButton()
     self.createButton(data)
@@ -107,7 +109,7 @@ function addSilhouetteButton()
   -- left without buttons throws on every later recolor.
   local btnTint = battlefieldButtonTint()
   local buttonOffset = calculateButtonZOffset(templateInfo.baseRadius[unitData.baseSize])
-  btnData = {
+  local btnData = {
     click_function = "toggleSilhouettes",
     function_owner = self,
     label = "SIL",
@@ -124,9 +126,8 @@ function addSilhouetteButton()
 end
 
 function addLockButton()
-    local templateInfo = Brain().getTable("templateInfo")
     local buttonOffset = calculateButtonZOffset(templateInfo.baseRadius[unitData.baseSize])
-    lockBtnData = {
+    local lockBtnData = {
         click_function = "toggleLockButton",
         function_owner = self,
         label = "LCK",
@@ -223,7 +224,7 @@ function tryRemoveLock(lockName)
    evaluateLocks()
 end
 
-function removeAllLocks(lockName)
+function removeAllLocks()
    if locks ~= nil then
       for key, value in pairs(locks) do
          locks[key] = false
@@ -233,17 +234,7 @@ function removeAllLocks(lockName)
 end
 
 function toggleLock(lockName)
-   local hasLock = locks[lockName] ~= nil
-   if hasLock then
-      local currentValue = locks[lockName]
-      if currentValue == true then
-         locks[lockName] = false
-      else
-         locks[lockName] = true
-      end
-   else
-      locks[lockName] = true
-   end
+   locks[lockName] = not locks[lockName]
    evaluateLocks()
 end
 
@@ -257,15 +248,16 @@ end
 
 -- Detaches every attachment from a mini and destroys those with the given
 -- name (and the unnamed ones too, if asked), putting the others back.
+-- Only the matching attachments are taken off: detaching everything and
+-- putting the rest back rebuilt a flying stand's ten pieces at every load,
+-- and a detached piece gets a box collider from TTS (measured 26/11).
 function removeAttachmentsNamed(obj, name, includeUnnamed)
-  for _, attachment in ipairs(obj.removeAttachments()) do
-    if attachment ~= nil then
-      local attachmentName = attachment.getName()
-      if attachmentName == name or (includeUnnamed and attachmentName == "") then
-        attachment.destruct()
-      else
-        obj.addAttachment(attachment)
-      end
+  local list = obj.getAttachments() or {}
+  for i = #list, 1, -1 do                  -- from the end: indexes stay valid
+    local a = list[i]
+    if a.name == name or (includeUnnamed and (a.name == nil or a.name == "")) then
+      local removed = obj.removeAttachment(a.index)
+      if removed then removed.destruct() end
     end
   end
 end
@@ -354,9 +346,8 @@ end
 
 function showHeightGuide()
   clearHeightGuide()
-  local globals = Brain().getTable("templateInfo")
   -- baseRadius holds the base's width in inches, despite its name
-  local width = globals.baseRadius[unitData.baseSize] or 1
+  local width = templateInfo.baseRadius[unitData.baseSize] or 1
   -- The minis' models face their object's back: in front of the leader is
   -- along -forward.
   local facing = self.getTransformForward()
@@ -404,8 +395,7 @@ function showSilhouette()
 end
 
 function spawnSilhouette(obj, pos, rot)
-  local globals = Brain().getTable("templateInfo")
-  local scale = globals.baseRadius[unitData.baseSize]
+  local scale = templateInfo.baseRadius[unitData.baseSize]
   local height
   local offset = 0.0
   local silhouetteData = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/sihl_metal_v2.unity3d"
@@ -422,9 +412,9 @@ function spawnSilhouette(obj, pos, rot)
     end
   else
     if unitData.baseSize == "small" then
-      height = globals.silhouetteHeight["small"]
+      height = templateInfo.silhouetteHeight["small"]
     else
-      height = globals.silhouetteHeight["notched"]
+      height = templateInfo.silhouetteHeight["notched"]
     end
   end
   if obj ~= nil then
@@ -509,7 +499,7 @@ function printMovement()
   end
 end
 
-function coordToString(coord, rotation)
+function coordToString(coord)
   return "(X:" .. round(coord[1], 2) .. ", Y:" .. round(coord[2], 2) .. ", Z:" .. round(coord[3], 2) .. ")"
 end
 
