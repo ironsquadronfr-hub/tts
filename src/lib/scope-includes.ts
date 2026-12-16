@@ -31,8 +31,58 @@ import { ObjectState, SaveState } from '@matanlurey/tts-save-files';
 
 const MARKER = /^----#include\s+(\S+)/;
 
-export function scopeIncludes(script: string): string {
+/**
+ * Keeps each `#include` once per script: a file required again, at any depth,
+ * keeps its two markers but loses its content (16/12/2026).
+ *
+ * Why: the expander pastes a file at every require, like C's #include, where
+ * Lua's require loads a module once. The brain held the 673 KB card data
+ * twice (the Global and CardSchema both required it), Brain eight times, and
+ * every order token carried a second Projector, Brain and MiniInfo. The first
+ * copy stays, so every definition is in place at least as early as before.
+ *
+ * The markers stay, so extracting a save still turns the block back into its
+ * require line: the round trip is unchanged.
+ */
+export function dedupeIncludes(script: string): string {
   const lines = script.split('\n');
+  const output: string[] = [];
+  const seen = new Set<string>();
+  const stack: string[] = [];
+  let skipping: string | undefined;
+  for (const line of lines) {
+    const match = line.match(MARKER);
+    if (skipping !== undefined) {
+      // Inside a repeated file: only its own closing marker is kept.
+      if (match && match[1] === skipping) {
+        output.push(line);
+        skipping = undefined;
+      }
+      continue;
+    }
+    if (!match) {
+      output.push(line);
+      continue;
+    }
+    const name = match[1];
+    output.push(line);
+    if (stack.length && stack[stack.length - 1] === name) {
+      stack.pop(); // the closing marker of a first copy
+    } else if (seen.has(name)) {
+      skipping = name; // the opening marker of a repeat
+    } else {
+      seen.add(name);
+      stack.push(name);
+    }
+  }
+  if (skipping !== undefined || stack.length) {
+    throw new Error(`Unclosed #include ${skipping ?? stack[stack.length - 1]}`);
+  }
+  return output.join('\n');
+}
+
+export function scopeIncludes(script: string): string {
+  const lines = dedupeIncludes(script).split('\n');
   const output: string[] = [];
   const stack: string[] = [];
   for (const line of lines) {
