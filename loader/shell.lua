@@ -393,18 +393,20 @@ end
 -- The chooser: a TTS 2.0 window (Visual UI) in each player's own theme, the
 -- Stable card on the left, the Beta card on the right. A window, not a full
 -- screen: the mods' screen UI is drawn over TTS's own, and the toolbars and
--- the "Network access" button (TTS 2.0 asks there before a mod downloads
--- anything) must stay in sight and clickable. Only the host's click counts;
+-- the network shield (TTS 2.0 asks there before a mod downloads anything)
+-- must stay in sight and clickable. Only the host's click counts;
 -- the guests' buttons are greyed out and their footer says why.
 
-local HINT = '{en}Nothing happens? Click "Network access" at the bottom left of your screen and allow this mod.'
-  .. '{fr}Rien ne se passe ? Cliquez sur « Network access » en bas à gauche de votre écran et autorisez ce mod.'
+-- How to allow it, as TTS 2.0 shows it: the shield at the bottom left of the
+-- screen opens the chat's Permissions tab, where the request waits.
+local STEP_1 = '{en}Nothing happens? Click{fr}Rien ne se passe ? Cliquez sur'
+local STEP_1_END = '{en}at the bottom left of your screen,{fr}en bas à gauche de votre écran,'
+local STEP_2 = '{en}then allow this mod in the{fr}puis autorisez ce mod dans l\'onglet'
+local STEP_2_END = '{en}tab.{fr}.'
 local NETWORK_WAIT = '{en}TTS asks for your permission before a mod downloads anything. This mod downloads its latest'
-  .. ' version from GitHub, where the team publishes it (raw.githubusercontent.com). Click "Network access" at the'
-  .. ' bottom left of your screen, then allow it. You will only be asked once.'
+  .. ' version from GitHub, where the team publishes it (raw.githubusercontent.com). You will only be asked once.'
   .. '{fr}TTS demande votre accord avant qu\'un mod télécharge quoi que ce soit. Ce mod télécharge sa dernière'
-  .. ' version sur GitHub, où l\'équipe la publie (raw.githubusercontent.com). Cliquez sur « Network access » en bas'
-  .. ' à gauche de votre écran, puis autorisez-le. La question ne sera posée qu\'une fois.'
+  .. ' version sur GitHub, où l\'équipe la publie (raw.githubusercontent.com). La question ne sera posée qu\'une fois.'
 local WAITING = '{en}The host is choosing the mod version.{fr}L\'hôte choisit la version du mod.'
 
 local function chooserCard(nodes, id, art, tagline, label, appearance)
@@ -418,15 +420,44 @@ local function chooserCard(nodes, id, art, tagline, label, appearance)
     style = {width = 330, height = 40, fontSize = 17}, events = {activate = {callback = 'loaderChoose'}}}
 end
 
+local function chooserText(text)
+  return {component = 'tts.text', props = {text = text}, style = {color = '$theme.secondaryText', fontSize = 14}}
+end
+
 local function chooserDocument()
   local nodes = {
     root = {component = 'tts.window', style = {padding = 0}, children = {'content', 'footer'},
       props = {title = '{en}Star Wars: Legion · choose the mod version{fr}Star Wars: Legion · choix de la version du mod'}},
     content = {component = 'tts.slot', props = {name = 'content', gap = 0}, style = {padding = 16}, children = {'cards'}},
     cards = {component = 'tts.stack', props = {direction = 'row', gap = 20}, children = {'stable', 'beta'}},
-    footer = {component = 'tts.slot', props = {name = 'footer', gap = 0}, style = {padding = 12}, children = {'hint'}},
-    hint = {component = 'tts.text', props = {text = HINT},
-      style = {color = '$theme.secondaryText', fontSize = 14, textAlign = 'center', wrap = 'wrap'}},
+    footer = {component = 'tts.slot', props = {name = 'footer', gap = 0}, style = {padding = 12}, children = {'help'}},
+    help = {component = 'tts.stack', props = {gap = 2}, style = {padding = 0, align = 'center'},
+      children = {'hint', 'step1', 'step2'}},
+    -- Why TTS asks (after a few seconds without an answer), or, for the
+    -- guests, who is choosing.
+    hint = {component = 'tts.text', props = {text = NETWORK_WAIT, visible = false},
+      style = {color = '$theme.secondaryText', fontSize = 14, textAlign = 'center', whiteSpace = 'wrap', width = 680}},
+    step1 = {component = 'tts.stack', props = {direction = 'row', gap = 6}, style = {padding = 0, align = 'center'},
+      children = {'step1a', 'shield', 'step1b'}},
+    step1a = chooserText(STEP_1),
+    -- TTS's own shield is two-toned (blue outline, green tick): the nearest
+    -- icon of the catalogue, in blue (an icon's colour is styled on its part).
+    shield = {component = 'tts.button', props = {label = 'Network access', icon = 'shield-check-outline',
+      iconOnly = true, appearance = 'quiet'}, style = {width = 24, height = 22, padding = 0},
+      parts = {icon = {style = {color = '$theme.playerBlue'}}}},
+    step1b = chooserText(STEP_1_END),
+    step2 = {component = 'tts.stack', props = {direction = 'row', gap = 6}, style = {padding = 0, align = 'center'},
+      children = {'step2a', 'permissions', 'step2b'}},
+    step2a = chooserText(STEP_2),
+    -- A copy of the chat's Permissions tab, with its count.
+    permissions = {component = 'tts.stack', props = {direction = 'row', gap = 6},
+      style = {paddingTop = 3, paddingBottom = 3, paddingLeft = 8, paddingRight = 4, radius = 6, borderWidth = 1.5,
+        borderColor = '$theme.accent', background = '$theme.controlBackground', align = 'center'},
+      children = {'permissionsLabel', 'permissionsCount'}},
+    permissionsLabel = {component = 'tts.text', props = {text = 'Permissions'}, style = {fontSize = 14}},
+    permissionsCount = {component = 'tts.text', props = {text = '1'},
+      style = {fontSize = 12, paddingLeft = 5, paddingRight = 5, radius = 4, background = '$theme.accent'}},
+    step2b = chooserText(STEP_2_END),
   }
   chooserCard(nodes, 'stable', 'loader_choice_stable_v1.jpg',
     '{en}Recommended · tested by the community{fr}Recommandée · testée par la communauté',
@@ -455,9 +486,9 @@ function showChooser()
   -- soon as it answers.
   Wait.time(function()
     if chooserOpen and not entry.done then
-      VisualUI.setProperty('hint', 'text', NETWORK_WAIT)
+      VisualUI.setProperty('hint', 'visible', true)
       table.insert(entry.waiters, function()
-        if chooserOpen then VisualUI.setProperty('hint', 'text', HINT) end
+        if chooserOpen then VisualUI.setProperty('hint', 'visible', false) end
       end)
     end
   end, NETWORK_WAIT_SECONDS)
@@ -476,6 +507,9 @@ function updateWaitingLine()
       VisualUI.setProperty('stableBtn', 'enabled', false, seat)
       VisualUI.setProperty('betaBtn', 'enabled', false, seat)
       VisualUI.setProperty('hint', 'text', WAITING, seat)
+      VisualUI.setProperty('hint', 'visible', true, seat)
+      VisualUI.setProperty('step1', 'visible', false, seat)
+      VisualUI.setProperty('step2', 'visible', false, seat)
     end
   end
 end
