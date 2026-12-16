@@ -9,7 +9,6 @@ require('!/Cohesion')
 require('!/LineOfSight')
 require('!/ExtendedOverlays')
 require('!/DeferredSetup')
-require('!/Antivirus')
 require('!/TokenCounters')
 require('!/MoveTemplates')
 require('!/FlightMove')
@@ -44,7 +43,6 @@ end
 -- TTS 2.0 gives its box (see !/Projector).
 function onObjectSpawn(obj)
   refreshPoiSnapForMap(obj)
-  disinfectSpawnedObject(obj)
   counterTokensOnObject(obj)
   losOnObjectPlaced(obj)
   followersAdd(obj)
@@ -99,8 +97,6 @@ function onload(saveData)
     -- and this is what guarantees it comes back down.
     armSetupVeil()
 
-    -- Saves, autosaves and undos reload objects that onObjectSpawn never sees.
-    disinfectTable()
     -- One list of the table for every pass of this load: each used to walk
     -- the table again (six walks at every load and every undo).
     local onTable = getObjects()

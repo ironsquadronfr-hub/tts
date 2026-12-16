@@ -1,9 +1,11 @@
 -- Giving an object a script under TTS 2.0.
 --
 -- TTS 2.0 stops any script that copies an object whose own script can edit
--- scripts, and setLuaScript on a live object is what makes it so (measured
--- 15/12/2026 on the Die Roller). An object spawned with its script already in
--- its data passes. getData keeps the GUID, so a lookup by GUID still finds the
+-- scripts, and giving a live object a new script is what makes it so
+-- (measured 15/12/2026 on the Die Roller). An object spawned with its script
+-- already in its data passes. TTS looks for the name of that call in the text
+-- of every script copied, comments included: none of the mod's scripts may
+-- carry it (the antivirus, which needs it, lives in the loader shell). getData keeps the GUID, so a lookup by GUID still finds the
 -- new object; a caller holding the object itself must take the one returned.
 
 -- Recreates obj with script as its Lua script and returns the new object.
