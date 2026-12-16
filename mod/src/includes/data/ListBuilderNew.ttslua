@@ -11,8 +11,6 @@ local __state = {}
 
 local _deck = Deck:create()
 local _shelf = Shelf:create()
-local _scriptRange1Token = nil
-local _scriptPOIToken = nil
 
 function onSave()
   return JSON.encode(__state)
@@ -21,24 +19,20 @@ end
 function _onLoadShared(state)
   self.interactable = false
   __state = JSON.decode(state)
-  _loadScripts()
   _disableVisualElements()
   _mainMenu()
 end
 
-function _loadScripts()
-  getObjectFromGUID("4d25eb").takeObject({
-    callback_function = function(token)
-      _scriptRange1Token = token.getLuaScript()
-      destroyObject(token)
-    end
-  })
-  getObjectFromGUID("094230").takeObject({
-    callback_function = function(poi)
-      _scriptPOIToken = poi.getLuaScript()
-      destroyObject(poi)
-      end
-  })
+-- The script of the tokens a bag hands out, read from the bag's data when a
+-- list is imported. Each builder used to take a token out of each bag on
+-- every load (and undo) just to read its script, then destroy it: four
+-- scripted objects made for nothing (70-140 ms each). The same text,
+-- character for character (checked in game, 16/12/2026).
+local function bagTokenScript(guid)
+  local bag = getObjectFromGUID(guid)
+  local ok, data = pcall(function() return bag.getData() end)
+  local first = ok and data and data.ContainedObjects and data.ContainedObjects[1]
+  return first and first.LuaScript or nil
 end
 
 function _disableVisualElements()
@@ -619,8 +613,8 @@ function _loadArmyFromJson(data)
     unitTokens  = getObjectFromGUID(Brain().getVar("unitIDTokenBagGUID")),
     -- TODO: Make this global somehow instead.
     scripts     = {
-      ["toggle-range-1"] = _scriptRange1Token,
-      ["poi-token"] = _scriptPOIToken
+      ["toggle-range-1"] = bagTokenScript("4d25eb"),
+      ["poi-token"] = bagTokenScript("094230")
     }
   })
   spawn(data)
