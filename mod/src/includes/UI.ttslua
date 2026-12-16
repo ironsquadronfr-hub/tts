@@ -4,11 +4,51 @@ require('!/Brain')
 -- undo reloads the whole mod, so a dialog the XML declares open pops straight
 -- back into the middle of a game every single time a player rewinds.
 function initUI(showWelcome)
+  buildFloatingMenu()
   if showWelcome then
     Wait.frames(function()
       Global.UI.show("welcomeDialog")
     end)
   end
+end
+
+-- The Welcome and Chess clocks buttons, drawn by TTS 2.0 itself (Visual UI)
+-- so they take each player's own theme, hover and press states included,
+-- like the native toolbar they sit under. Corner anchoring keeps them under
+-- it at any Interface Scale (measured at 0.73, 1 and 1.5); the top bar, in
+-- the middle of the screen, cannot be followed (no top-centre anchor). The
+-- document belongs to this script, which gets the clicks. "selected" marks
+-- the clocks button while the clocks are shown, as the toolbar marks its
+-- current tool.
+local MENU_BUTTON_STATES = {
+  hovered = {borderColor = "$theme.hoverOutline", background = "$theme.quietButtonHover"},
+  pressed = {borderColor = "$theme.accent", background = "$theme.quietButtonPressed"},
+  selected = {borderColor = "$theme.accent", background = "$theme.quietButtonSelected"},
+}
+
+local function menuButton(label, icon, callback)
+  return {
+    component = "tts.button",
+    props = {label = label, help = label, icon = icon, iconOnly = true, appearance = "quiet"},
+    style = {width = 30, height = 30, padding = 3, radius = 6, borderWidth = 1.5, borderColor = "#00000000"},
+    states = MENU_BUTTON_STATES,
+    events = {activate = {callback = callback}},
+  }
+end
+
+function buildFloatingMenu()
+  self.VisualUI.setDocument({
+    format = "tts-ui", version = 1, id = "legionMenu", root = "root",
+    nodes = {
+      root = {
+        component = "tts.stack", children = {"welcome", "clocks"},
+        style = {padding = 3, radius = 8, borderWidth = 1,
+          background = "$theme.windowBackground", borderColor = "$theme.border"},
+      },
+      welcome = menuButton("{en}Welcome{fr}Accueil", "book-open-page-variant", "toggleWelcomeDialog"),
+      clocks = menuButton("{en}Chess clocks{fr}Pendules", "timer-outline", "toggleChessClockUI"),
+    },
+  }, {space = "screen", anchor = "top-left", width = 36, height = 68, x = 10, y = 410})
 end
 
 function _toggleDialog(name)
@@ -32,6 +72,7 @@ function setChessClockUI(visible)
   else
     Global.UI.hide("floatingChessClockUI")
   end
+  self.VisualUI.setProperty("clocks", "selected", visible)
   getObjectFromGUID(clockGUIDs.blue).setScale({scale, scale, scale})
   getObjectFromGUID(clockGUIDs.red).setScale({scale, scale, scale})
 end

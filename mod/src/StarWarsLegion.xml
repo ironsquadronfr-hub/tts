@@ -1,6 +1,6 @@
 <!-- #include !/ui/ProgressRule -->
 <!-- #include !/ui/LosSummary -->
-<!-- #include !/ui/Menu -->
+<!-- #include !/ui/Welcome -->
 <!-- #include !/ui/Clock -->
 <!-- #include !/ui/ImportProgress -->
 <!-- #include !/ui/SetupVeil -->
