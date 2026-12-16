@@ -136,16 +136,14 @@ function armSetupVeil()
 end
 
 -- What the crate could not do for objects that find each other by scanning
--- the table rather than by GUID: once everything is out, the two load-time
--- scans in the mod are replayed, any deployed object may ask to be called
--- back by defining onSetupComplete, and the table tools that came out get
--- their buttons (see !/TableTools).
+-- the table rather than by GUID: once everything is out, the load-time scan
+-- of the standby tokens is replayed and any deployed object may ask to be
+-- called back by defining onSetupComplete. The table tools got their buttons as
+-- they came out, from onObjectSpawn (see !/TableTools; takeObject reports a
+-- spawn, checked in game).
 local function afterDeployment(deployed)
   for _, guid in ipairs(deployed) do
     local obj = getObjectFromGUID(guid)
-    if obj ~= nil then
-      pcall(tableToolEquip, obj)
-    end
     if obj ~= nil and obj.getVar('onSetupComplete') ~= nil then
       pcall(function() obj.call('onSetupComplete') end)
     end
