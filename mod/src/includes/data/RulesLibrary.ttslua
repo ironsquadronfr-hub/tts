@@ -47,7 +47,9 @@ RULES_LIBRARY = {
     key   = 'toursofduty',
     title = 'Tours of Duty',
     en    = drive('1PO8Nxlr5k6lIrA-MdG5pytKiNuj3quU6'),
-    fr    = drive('15hXgMnnJ6kqzWWyDzlwidkZuJgmlWU-5'),
+    -- re-uploaded on Drive on 25/11/2026 under a new id (the old one asks
+    -- for a Google sign-in)
+    fr    = drive('1n6M3GccQQMI_akYYPGUd1citvoev0Q_3'),
   },
 }
 
