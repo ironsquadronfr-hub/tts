@@ -1,19 +1,20 @@
--- Line of sight engine, run by Global for every order token.
+-- Line of sight engine, run by the brain for every order token.
 --
 -- The order token that ATTACKs builds a request (its unit's minis, the
--- defending minis) and hands it to Global with losStartVerdict; Global finds the witness lines, draws them, then calls the
--- token's losVerdictDone so it can raise the silhouettes.
+-- defending minis) and hands it to the brain with losStartVerdict. The brain
+-- finds the witness lines and draws them, judges cover (terrain, POIs and
+-- vehicles within range 1/2), rings the minis in sight, fills the panel, then
+-- calls the token's losVerdictDone so it can raise the silhouettes.
 --
--- Why Global: every order token runs its own copy of the token script, so a
--- mesh cache kept there was empty for every unit's first attack. Here the
+-- Why the brain: every order token runs its own copy of the token script, so
+-- a mesh cache kept there was empty for every unit's first attack. Here the
 -- terrain meshes are downloaded and prepared once per session, and the ones
 -- on the battlefield are prepared in the background before anyone attacks.
 --
--- The rules logic is unchanged from the token version: green = a line that
--- crosses no terrain, red = one that does, judged against each piece's
--- oriented visual box first and its real triangles when no box line is clear.
--- The triangle pass now walks a bounding volume hierarchy instead of a flat
--- grid, which tests a handful of triangles per line instead of thousands.
+-- Green = a line that crosses no terrain, red = one that does, judged
+-- against each piece's oriented visual box first, then its real triangles
+-- (through a bounding volume hierarchy), or for an asset bundle its collider
+-- (Physics.cast).
 
 require('!/Brain')
 
@@ -28,8 +29,10 @@ local LOS_PREFETCH_INTERVAL = 3
 local LOS_BUILD = "v37"
 local LOS_DEBUG = false
 
+-- Callers building a message test LOS_DEBUG first: the concatenation is
+-- not free, and runs once per defender.
 local function losLog(msg)
-  if LOS_DEBUG then print("[LOS] " .. msg) end
+  print("[LOS] " .. msg)
 end
 
 local losBarShown = nil
@@ -80,26 +83,63 @@ local LOS_HEIGHTS = {
   {0.25, 2}, {0.75, 2},
   {0.125, 4}, {0.375, 4}, {0.625, 4}, {0.875, 4},
 }
+-- Each azimuth's cosine and sine, computed once (they are constant).
+for _, az in ipairs(LOS_AZIMUTHS) do
+  local a = math.rad(az[1])
+  az[3], az[4] = math.cos(a), math.sin(a)
+end
+-- The pairs of sample points each level casts, in the order the searches
+-- cast them (attacker point, then defender point), flat: {ai, di, ai, di...}.
+-- The level of a point only depends on its index, so this is computed once
+-- instead of walking all 81 x 81 pairs at every level of every search.
+local LOS_PAIRS = {{}, {}, {}, {}}
+do
+  local levels = {}
+  for _, az in ipairs(LOS_AZIMUTHS) do
+    for _, hf in ipairs(LOS_HEIGHTS) do
+      table.insert(levels, math.max(az[2], hf[2]))
+    end
+  end
+  for ai, la in ipairs(levels) do
+    for di, ld in ipairs(levels) do
+      local list = LOS_PAIRS[math.max(la, ld)]
+      list[#list + 1] = ai
+      list[#list + 1] = di
+    end
+  end
+end
+-- How many pairs a search up to a level casts at most (progress bar).
+local function losPairsUpTo(maxLevel)
+  local n = 0
+  for level = 1, maxLevel do n = n + #LOS_PAIRS[level] / 2 end
+  return n
+end
 
 -- sil = {r = radius, h = height, o = offset} of the mini's unit silhouette.
-local function losSamplePoints(pos, sil, towardPos)
+-- Points finer than maxLevel (all when nil) are left out, as holes: the
+-- others keep their index, which LOS_PAIRS refers to.
+local function losSamplePoints(pos, sil, towardPos, maxLevel)
+  maxLevel = maxLevel or 4
   local baseY = pos.y + sil.o
   local dx, dz = towardPos.x - pos.x, towardPos.z - pos.z
   local g = math.sqrt(dx * dx + dz * dz)
   if g < 0.001 then dx, dz, g = 1, 0, 1 end
   dx, dz = dx / g, dz / g
-  local points = {}
+  local points, i = {}, 0
   for _, az in ipairs(LOS_AZIMUTHS) do
-    local a = math.rad(az[1])
-    local c, s = math.cos(a), math.sin(a)
+    local c, s = az[3], az[4]
     local ux, uz = dx * c - dz * s, dx * s + dz * c
     for _, hf in ipairs(LOS_HEIGHTS) do
-      table.insert(points, {
-        x = pos.x + ux * sil.r,
-        y = baseY + sil.h * hf[1],
-        z = pos.z + uz * sil.r,
-        lvl = math.max(az[2], hf[2]),
-      })
+      i = i + 1
+      local lvl = math.max(az[2], hf[2])
+      if lvl <= maxLevel then
+        points[i] = {
+          x = pos.x + ux * sil.r,
+          y = baseY + sil.h * hf[1],
+          z = pos.z + uz * sil.r,
+          lvl = lvl,
+        }
+      end
     end
   end
   return points
@@ -134,17 +174,19 @@ end
 
 -- Does a segment cross the silhouette cylinder of a third-party ground
 -- vehicle? A quadratic in the ground plane, then a height window.
-local function losSegmentHitsCylinder(p, q, cyl)
+-- The circle is given by values (cx, cz, r, y0, y1), so an oblong base's two
+-- end circles need no table each.
+local function losSegmentHitsCircle(p, q, cx, cz, r, y0, y1)
   local dx, dz = q.x - p.x, q.z - p.z
-  local fx, fz = p.x - cyl.x, p.z - cyl.z
+  local fx, fz = p.x - cx, p.z - cz
   local a = dx * dx + dz * dz
   local t0, t1
   if a < 0.000001 then
-    if fx * fx + fz * fz > cyl.r * cyl.r then return false end
+    if fx * fx + fz * fz > r * r then return false end
     t0, t1 = 0, 1
   else
     local b = 2 * (fx * dx + fz * dz)
-    local c = fx * fx + fz * fz - cyl.r * cyl.r
+    local c = fx * fx + fz * fz - r * r
     local disc = b * b - 4 * a * c
     if disc <= 0 then return false end
     local s = math.sqrt(disc)
@@ -154,7 +196,23 @@ local function losSegmentHitsCylinder(p, q, cyl)
   end
   local ya = p.y + (q.y - p.y) * t0
   local yb = p.y + (q.y - p.y) * t1
-  return math.max(ya, yb) >= cyl.y0 and math.min(ya, yb) <= cyl.y1
+  return math.max(ya, yb) >= y0 and math.min(ya, yb) <= y1
+end
+
+-- One axis of a slab test: narrows [t0, t1] to where a + (b - a) t lies in
+-- [lo, hi]; nil when the segment misses.
+local function losSlabAxis(a, b, lo, hi, t0, t1)
+  local d = b - a
+  if d < 0.000001 and d > -0.000001 then
+    if a < lo or a > hi then return nil end
+    return t0, t1
+  end
+  local ta, tb = (lo - a) / d, (hi - a) / d
+  if ta > tb then ta, tb = tb, ta end
+  if ta > t0 then t0 = ta end
+  if tb < t1 then t1 = tb end
+  if t0 > t1 then return nil end
+  return t0, t1
 end
 
 -- A vehicle's silhouette: its base outline rising to the top of the hull.
@@ -162,39 +220,25 @@ end
 -- a rectangle of width 2r and length 2h along the axis (ax, az), with a
 -- half circle at each end. v = {x, z, y0, y1, r, h, ax, az}; h = 0 is a
 -- plain cylinder.
+-- Called for every ray and every vehicle: nothing is allocated here.
 local function losSegmentHitsVehicle(p, q, v)
   if (v.h or 0) <= 0.01 then
-    return losSegmentHitsCylinder(p, q, v)
+    return losSegmentHitsCircle(p, q, v.x, v.z, v.r, v.y0, v.y1)
   end
-  local ends = {
-    {x = v.x + v.ax * v.h, z = v.z + v.az * v.h, y0 = v.y0, y1 = v.y1, r = v.r},
-    {x = v.x - v.ax * v.h, z = v.z - v.az * v.h, y0 = v.y0, y1 = v.y1, r = v.r},
-  }
-  if losSegmentHitsCylinder(p, q, ends[1]) or losSegmentHitsCylinder(p, q, ends[2]) then
+  if losSegmentHitsCircle(p, q, v.x + v.ax * v.h, v.z + v.az * v.h, v.r, v.y0, v.y1)
+      or losSegmentHitsCircle(p, q, v.x - v.ax * v.h, v.z - v.az * v.h, v.r, v.y0, v.y1) then
     return true
   end
   -- The rectangle between the end circles, as a slab test in the vehicle's
   -- frame: u across the base, w along it.
-  local function toLocal(pt)
-    local dx, dz = pt.x - v.x, pt.z - v.z
-    return -dx * v.az + dz * v.ax, pt.y, dx * v.ax + dz * v.az
-  end
-  local pu, py, pw = toLocal(p)
-  local qu, qy, qw = toLocal(q)
-  local t0, t1 = 0, 1
-  for _, axis in ipairs({{pu, qu, -v.r, v.r}, {py, qy, v.y0, v.y1}, {pw, qw, -v.h, v.h}}) do
-    local a, d = axis[1], axis[2] - axis[1]
-    if d < 0.000001 and d > -0.000001 then
-      if a < axis[3] or a > axis[4] then return false end
-    else
-      local ta, tb = (axis[3] - a) / d, (axis[4] - a) / d
-      if ta > tb then ta, tb = tb, ta end
-      if ta > t0 then t0 = ta end
-      if tb < t1 then t1 = tb end
-      if t0 > t1 then return false end
-    end
-  end
-  return true
+  local pdx, pdz = p.x - v.x, p.z - v.z
+  local qdx, qdz = q.x - v.x, q.z - v.z
+  local t0, t1 = losSlabAxis(-pdx * v.az + pdz * v.ax, -qdx * v.az + qdz * v.ax, -v.r, v.r, 0, 1)
+  if t0 == nil then return false end
+  t0, t1 = losSlabAxis(p.y, q.y, v.y0, v.y1, t0, t1)
+  if t0 == nil then return false end
+  t0 = losSlabAxis(pdx * v.ax + pdz * v.az, qdx * v.ax + qdz * v.az, -v.h, v.h, t0, t1)
+  return t0 ~= nil
 end
 
 -- Horizontal gap from a point to the edge of a vehicle's base outline
@@ -250,54 +294,43 @@ local function losVehicleBlocks(leader, unitType)
   return card.hover == "ground"
 end
 
--- Every vehicle on the battlefield that blocks line of sight and is in
--- neither unit of the attack, with its silhouette: the base outline (from
--- its collider, which matches the base) rising to the unit's silhouette
--- height (from its card data).
-local function losFindVehicles(request, zonePos, zoneScale)
-  local skip = {}
-  for _, m in ipairs(request.attackers or {}) do skip[m.guid] = true end
-  for _, m in ipairs(request.defenders or {}) do skip[m.guid] = true end
-  local vehicles = {}
-  for _, obj in ipairs(getAllObjects()) do
-    if obj.getVar("isAMini") == true and not skip[obj.getGUID()] then
-      local p = obj.getPosition()
-      if math.abs(p.x - zonePos.x) <= zoneScale.x / 2 + 1 and math.abs(p.z - zonePos.z) <= zoneScale.z / 2 + 1 then
-        local leader = getObjectFromGUID(obj.getVar("leaderGUID") or "") or obj
-        local unitType = leader.getVar("unitType") or ""
-        if string.find(unitType, "Vehicle") and losVehicleBlocks(leader, unitType) then
-          local height = tonumber(leader.getVar("silhHeight"))
-          local offset = tonumber(leader.getVar("silhOffset")) or 0
-          if height == nil or height <= 0 then
-            height = obj.getVisualBoundsNormalized().size.y
-          end
-          local b = obj.getBoundsNormalized()
-          local wb = obj.getBounds()
-          local width, length = b.size.x, b.size.z
-          local ry = math.rad(obj.getRotation().y)
-          -- Long axis in world space (local z, or local x if wider).
-          local ax, az = math.sin(ry), math.cos(ry)
-          if width > length then
-            width, length = length, width
-            ax, az = math.cos(ry), -math.sin(ry)
-          end
-          -- The silhouette rises from the bottom of the base, which can sit
-          -- below the model's origin (a repulsor's hull floats above it).
-          local baseY = math.min(p.y, wb.center.y - wb.size.y / 2)
-          table.insert(vehicles, {
-            name = leader.getName() or "a vehicle",
-            -- Vehicles always provide heavy cover.
-            cover = "heavy",
-            x = wb.center.x, z = wb.center.z,
-            y0 = baseY + offset, y1 = baseY + offset + height,
-            r = width / 2, h = math.max(length - width, 0) / 2,
-            ax = ax, az = az,
-          })
-        end
-      end
-    end
+-- A unit leader on the battlefield, as a vehicle that blocks line of sight,
+-- with its silhouette: the base outline (from its collider, which matches the
+-- base) rising to the unit's silhouette height (from its card data). nil when
+-- it is not such a vehicle.
+local function losVehicleOf(obj)
+  local leader = getObjectFromGUID(obj.getVar("leaderGUID") or "") or obj
+  local unitType = leader.getVar("unitType") or ""
+  if not (string.find(unitType, "Vehicle") and losVehicleBlocks(leader, unitType)) then
+    return nil
   end
-  return vehicles
+  local height = tonumber(leader.getVar("silhHeight"))
+  local offset = tonumber(leader.getVar("silhOffset")) or 0
+  if height == nil or height <= 0 then
+    height = obj.getVisualBoundsNormalized().size.y
+  end
+  local b = obj.getBoundsNormalized()
+  local wb = obj.getBounds()
+  local width, length = b.size.x, b.size.z
+  local ry = math.rad(obj.getRotation().y)
+  -- Long axis in world space (local z, or local x if wider).
+  local ax, az = math.sin(ry), math.cos(ry)
+  if width > length then
+    width, length = length, width
+    ax, az = math.cos(ry), -math.sin(ry)
+  end
+  -- The silhouette rises from the bottom of the base, which can sit below
+  -- the model's origin (a repulsor's hull floats above it).
+  local baseY = math.min(obj.getPosition().y, wb.center.y - wb.size.y / 2)
+  return {
+    name = leader.getName() or "a vehicle",
+    -- Vehicles always provide heavy cover.
+    cover = "heavy",
+    x = wb.center.x, z = wb.center.z,
+    y0 = baseY + offset, y1 = baseY + offset + height,
+    r = width / 2, h = math.max(length - width, 0) / 2,
+    ax = ax, az = az,
+  }
 end
 
 -- What counts as terrain for a ray: not a mini (minis only block through the
@@ -486,7 +519,7 @@ end
 -- divided by the piece's scale for the triangle pass.
 local function losLocalPoints(obb, points)
   local result = {}
-  for i, pt in ipairs(points) do
+  for i, pt in pairs(points) do -- pairs: a search's points can have holes
     local x, y, z = losToObbFrame(obb, pt.x, pt.y, pt.z)
     result[i] = {x, y, z, x / obb.scx, y / obb.scy, z / obb.scz}
   end
@@ -505,8 +538,10 @@ end
 ---------------------------------------------------------------------------
 losMeshCache = {}
 local LOS_MESH_MAX_TRIS = 25000
-local LOS_MAX_RAYS = 8000
 local LOS_BVH_LEAF = 6
+-- The BVH walks' stack, shared: neither walk yields, so two never overlap.
+-- Entries above top are stale and never read.
+local losStack = {}
 
 -- The job yields when os.clock() passes losSliceEnd, set by its resumer.
 losSliceEnd = 0
@@ -685,7 +720,7 @@ local function losMeshAdvance(entry, budget)
   if not ok then
     entry.status = "failed"
     entry.job = nil
-    losLog("mesh preparation failed: " .. tostring(err))
+    if LOS_DEBUG then losLog("mesh preparation failed: " .. tostring(err)) end
     return true
   end
   if coroutine.status(entry.job) == "dead" then
@@ -736,7 +771,8 @@ local function losMeshBlocks(entry, lp, lq, t0, t1)
   local left, right, start, count = B.left, B.right, B.start, B.count
   local Tax, Tay, Taz = T.ax, T.ay, T.az
   local Te1x, Te1y, Te1z, Te2x, Te2y, Te2z = T.e1x, T.e1y, T.e1z, T.e2x, T.e2y, T.e2z
-  local stack, top = {B.root}, 1
+  local stack, top = losStack, 1
+  stack[1] = B.root
   while top > 0 do
     local node = stack[top]
     top = top - 1
@@ -842,7 +878,8 @@ local function losPieceWithin(obb, entry, wx, wz, dist)
   end
   local sx, sz = obb.scx, obb.scz
   local B, T, order = entry.bvh, entry.tris, entry.order
-  local stack, top = {B.root}, 1
+  local stack, top = losStack, 1
+  stack[1] = B.root
   while top > 0 do
     local node = stack[top]
     top = top - 1
@@ -930,7 +967,7 @@ function losPrefetchScan()
       end
       if seen then
         local entry = losMeshRequest(seen)
-        if entry.job ~= nil or entry.status == "loading" then
+        if entry.job ~= nil or (entry.status == "loading" and not entry.slow) then
           pending = true
         end
       end
@@ -976,8 +1013,6 @@ end
 -- after the last change: a map unpacks its terrain over many frames and moves
 -- pieces into place after they appear. Once quiet it stops, and anything placed
 -- on the table wakes it up again.
--- One table rather than separate locals: Global sits at Lua's limit of 200
--- top-level locals.
 local losScan = {quietLimit = 10, quiet = 0, running = false}
 
 function losScanLoop()
@@ -993,7 +1028,8 @@ function losScanLoop()
   end
 end
 
-function losWakeScan()
+-- From the brain's onLoad, and whenever terrain is placed.
+function losStartPrefetch()
   losScan.quiet = 0
   if not losScan.running then
     losScan.running = true
@@ -1001,14 +1037,10 @@ function losWakeScan()
   end
 end
 
-function losStartPrefetch()
-  losWakeScan()
-end
-
 -- From the Global's onObjectSpawn and onObjectDrop.
 function losOnObjectPlaced(obj)
   if obj ~= nil and obj.name == "Custom_Model" then
-    losWakeScan()
+    losStartPrefetch()
   end
 end
 
@@ -1016,13 +1048,13 @@ local function losSummaryHide()
   pcall(function() Global.UI.setAttribute("losSummary", "active", "false") end)
 end
 
-function losCancelButton(shown)
+local function losCancelButton(shown)
   pcall(function() Global.UI.setAttribute("losCancelButton", "active", shown and "true" or "false") end)
 end
 
 -- The panel comes up as soon as an attack starts, saying it is working, with a
 -- button to stop it: on big lists a verdict takes a while.
-function losSummaryCalculating()
+local function losSummaryCalculating()
   pcall(function()
     Global.UI.setValue("losGreenCount", "")
     Global.UI.setValue("losRedCount", "")
@@ -1053,12 +1085,22 @@ function losStartVerdict(request)
   end
   -- Terrain blocks through its VISUAL oriented box, swept from the full
   -- object list (the zone's trigger misses locked scenery that never moved).
-  local obbs, pois = {}, {}
+  -- Vehicles in neither unit of the attack block too, in the list's order
+  -- (the first one a line hits is the one the panel names).
+  local skip = {}
+  for _, m in ipairs(request.attackers or {}) do skip[m.guid] = true end
+  for _, m in ipairs(request.defenders or {}) do skip[m.guid] = true end
+  local obbs, pois, blockers = {}, {}, {}
   local zonePos, zoneScale = losBattlefieldFootprint()
   if zonePos ~= nil then
     for _, obj in ipairs(getAllObjects()) do
       if losOnBattlefield(obj.getPosition(), zonePos, zoneScale) then
-        if losIsPoi(obj) then
+        if obj.getVar("isAMini") == true then
+          if not skip[obj.getGUID()] then
+            local vehicle = losVehicleOf(obj)
+            if vehicle then table.insert(blockers, vehicle) end
+          end
+        elseif losIsPoi(obj) then
           table.insert(pois, losMakePoi(obj))
         elseif losIsTerrain(miniGuids, obj) then
           table.insert(obbs, losMakeObb(obj))
@@ -1066,7 +1108,6 @@ function losStartVerdict(request)
       end
     end
   end
-  local blockers = zonePos and losFindVehicles(request, zonePos, zoneScale) or {}
   losVerdictRequest = {
     gen = losVerdictGen,
     request = request,
@@ -1074,10 +1115,12 @@ function losStartVerdict(request)
     obbs = obbs,
     pois = pois,
   }
-  losLog(LOS_BUILD .. " - " .. #obbs .. " terrain box(es), "
-    .. #blockers .. " vehicle cylinder(s), "
-    .. #(request.attackers or {}) .. " attacker(s), "
-    .. #(request.defenders or {}) .. " defender(s)")
+  if LOS_DEBUG then
+    losLog(LOS_BUILD .. " - " .. #obbs .. " terrain box(es), "
+      .. #blockers .. " vehicle cylinder(s), "
+      .. #(request.attackers or {}) .. " attacker(s), "
+      .. #(request.defenders or {}) .. " defender(s)")
+  end
   losSummaryCalculating()
   startLuaCoroutine(Brain(), "losVerdictCoroutine")
 end
@@ -1172,18 +1215,6 @@ local function losDraw(witnesses, rings)
   return green, red
 end
 
--- Searches the sample pairs between two minis, coarse levels first. A pair
--- whose line crosses no terrain box is clear for sure; one that crosses a
--- box is checked against that piece's triangles, so a red line always
--- really hits something (or a piece whose mesh could not be loaded, judged
--- by its box on the safe side). Stops at the first clear line, and also
--- needs a blocked one when wantBlocked. Returns clear, blocked, rays -- or
--- nil when the verdict went stale. maxLevel (1..4) limits how fine the
--- sample grid gets.
--- Gets a corridor's pieces ready for a search: their meshes (usually
--- prepared in the background already; if not, finished now at the verdict's
--- own pace) and both minis' sample points in each piece's frame. Returns
--- false when the verdict went stale.
 -- Range 1/2, in table inches: terrain this close to a defending mini's base
 -- can obscure it.
 local LOS_RANGE_HALF = 3
@@ -1191,28 +1222,47 @@ local LOS_RANGE_HALF = 3
 -- contact with it.
 local LOS_BASE_CONTACT = 0.05
 
+-- Gives the frame back, and says whether the verdict is still current.
+-- progress, when given, is the bar's percentage to show first.
+local function losPause(ctx, progress)
+  if progress then losBarSet(progress) end
+  coroutine.yield(0)
+  losFrameStart = os.clock()
+  return ctx.gen == losVerdictGen
+end
+
 -- A piece's mesh, ready to use: usually prepared in the background already;
 -- if not, finished now at the verdict's own pace. Returns the entry (nil if
 -- the piece has none or it failed), and false when the verdict went stale.
+-- A download still running after ~10 s is waited for no more (the piece
+-- is judged by its box), but it is not marked failed: a mesh that arrives
+-- late is used from the next attack on. (In TTS 2.0 a WebRequest to Dropbox
+-- never answers, measured 16/12/2026: without this, every attack waited
+-- again.)
 local function losReadyMesh(ctx, obb)
   if obb.url == nil then return nil, true end
   local entry = losMeshRequest(obb.url)
-  local waited = 0
-  while entry.status == "loading" and waited < 600 do
-    coroutine.yield(0)
-    losFrameStart = os.clock()
-    waited = waited + 1
-    if ctx.gen ~= losVerdictGen then return nil, false end
+  if entry.status == "loading" then
+    if entry.slow then return nil, true end
+    local waited = 0
+    while entry.status == "loading" and waited < 600 do
+      if not losPause(ctx) then return nil, false end
+      waited = waited + 1
+    end
+    if entry.status == "loading" then
+      entry.slow = true
+      return nil, true
+    end
   end
-  if entry.status == "loading" then entry.status = "failed" end
   while not losMeshAdvance(entry, LOS_FRAME_BUDGET) do
-    coroutine.yield(0)
-    losFrameStart = os.clock()
-    if ctx.gen ~= losVerdictGen then return nil, false end
+    if not losPause(ctx) then return nil, false end
   end
   return entry.status == "ready" and entry or nil, true
 end
 
+-- Gets a corridor's pieces ready for a search: their meshes and both minis'
+-- sample points in each piece's frame. Returns false when the verdict went
+-- stale.
 local function losPrepareCorridor(ctx, obbs, apts, dpts)
   for _, obb in ipairs(obbs) do
     local entry, live = losReadyMesh(ctx, obb)
@@ -1291,64 +1341,56 @@ local function losPieceBlocks(obb, ai, di, ap, dp)
   return true
 end
 
-local function losSearch(ctx, fromPos, fromSil, toPos, toSil, wantBlocked, maxLevel, progress)
-  local apts = losSamplePoints(fromPos, fromSil, toPos)
-  local dpts = losSamplePoints(toPos, toSil, fromPos)
+-- Searches the sample pairs between two minis, coarse levels first, for a
+-- clear line. A pair whose line crosses no terrain box is clear for sure;
+-- one that crosses a box is checked against that piece's triangles, so a
+-- blocked line always really hits something (or a piece whose mesh could not
+-- be loaded, judged by its box on the safe side). Returns the first clear
+-- line (nil if none) and the rays cast, or nothing when the verdict went
+-- stale. maxLevel (1..4) limits how fine the sample grid gets.
+local function losSearch(ctx, fromPos, fromSil, toPos, toSil, maxLevel, progress)
+  local apts = losSamplePoints(fromPos, fromSil, toPos, maxLevel)
+  local dpts = losSamplePoints(toPos, toSil, fromPos, maxLevel)
   local pad = math.max(fromSil.r, toSil.r) + 0.5
   local obbs = losCorridorObbs(ctx, fromPos, toPos, pad)
-  if not losPrepareCorridor(ctx, obbs, apts, dpts) then return nil end
+  if not losPrepareCorridor(ctx, obbs, apts, dpts) then return end
 
-  local totalPairs = 0
-  for _, ap in ipairs(apts) do
-    for _, dp in ipairs(dpts) do
-      if math.max(ap.lvl, dp.lvl) <= maxLevel then totalPairs = totalPairs + 1 end
-    end
-  end
-  totalPairs = math.min(totalPairs, LOS_MAX_RAYS)
-  local clearLine, blockedLine = nil, nil
+  local totalPairs = losPairsUpTo(maxLevel)
+  local clearLine = nil
   local rays = 0
   local lastBlocker = nil
-  local function done()
-    return (clearLine ~= nil and (blockedLine ~= nil or not wantBlocked)) or rays >= LOS_MAX_RAYS
-  end
   for level = 1, maxLevel do
-    for ai, ap in ipairs(apts) do
-      for di, dp in ipairs(dpts) do
-        if math.max(ap.lvl, dp.lvl) == level then
-          rays = rays + 1
-          local blocked = losHitsCylinders(ctx, ap, dp)
-          if not blocked then
-            -- Neighbouring lines are usually blocked by the same piece: the
-            -- last blocker is tried first.
-            for k = 0, #obbs do
-              local obb = k == 0 and lastBlocker or obbs[k]
-              if obb ~= nil and (k == 0 or obb ~= lastBlocker) and losPieceBlocks(obb, ai, di, ap, dp) then
-                blocked = true
-                lastBlocker = obb
-                break
-              end
-            end
+    local list = LOS_PAIRS[level]
+    for k = 1, #list, 2 do
+      local ai, di = list[k], list[k + 1]
+      local ap, dp = apts[ai], dpts[di]
+      rays = rays + 1
+      local blocked = losHitsCylinders(ctx, ap, dp)
+      if not blocked then
+        -- Neighbouring lines are usually blocked by the same piece: the
+        -- last blocker is tried first.
+        for n = 0, #obbs do
+          local obb = n == 0 and lastBlocker or obbs[n]
+          if obb ~= nil and (n == 0 or obb ~= lastBlocker) and losPieceBlocks(obb, ai, di, ap, dp) then
+            blocked = true
+            lastBlocker = obb
+            break
           end
-          if not blocked then
-            if clearLine == nil then clearLine = {ap, dp, level} end
-          elseif blockedLine == nil then
-            blockedLine = {ap, dp, level}
-          end
-          if os.clock() - losFrameStart > LOS_FRAME_BUDGET then
-            if progress then losBarSet(progress(rays / totalPairs)) end
-            coroutine.yield(0)
-            losFrameStart = os.clock()
-            if ctx.gen ~= losVerdictGen then return nil end
-          end
-          if done() then break end
         end
       end
-      if done() then break end
+      if not blocked then
+        clearLine = {ap, dp, level}
+        break
+      end
+      if os.clock() - losFrameStart > LOS_FRAME_BUDGET
+          and not losPause(ctx, progress and progress(rays / totalPairs)) then
+        return
+      end
     end
-    if done() then break end
+    if clearLine ~= nil then break end
   end
   losReleaseCorridor(obbs)
-  return clearLine, blockedLine, rays
+  return clearLine, rays
 end
 
 
@@ -1392,7 +1434,7 @@ local function losLeaderSearch(ctx, leaderPos, attSil, defPos, defSil, progress)
     local dd = losVehicleGap(cyl, defPos.x, defPos.z) - defSil.r
     local dl = losVehicleGap(cyl, leaderPos.x, leaderPos.z) - attSil.r
     if dd <= LOS_RANGE_HALF and dl > LOS_BASE_CONTACT then
-      table.insert(cyl.cover == "heavy" and heavy or other, cyl)
+      table.insert(heavy, cyl) -- a vehicle's cover is always heavy
       closeVehicles[cyl] = true
     end
   end
@@ -1419,71 +1461,66 @@ local function losLeaderSearch(ctx, leaderPos, attSil, defPos, defSil, progress)
     end
   end
 
-  local totalPairs = math.min(#apts * #dpts, LOS_MAX_RAYS)
+  local totalPairs = losPairsUpTo(4)
   local clearLine, rays, lastBlocker = nil, 0, nil
   -- A line blocked by nothing but far vehicles: sight is blocked, but the
   -- mini is not completely blocked as far as cover is concerned.
   local farVehicleOnly = false
   local heavyLine, heavyBy, obscureLine, obscurer, blockedLine, blocker = nil, nil, nil, nil, nil, nil
   local function done()
-    if rays >= LOS_MAX_RAYS then return true end
     if clearLine == nil then return false end
     if heavyLine ~= nil then return true end
     return #heavy == 0 and (obscureLine ~= nil or #other == 0)
   end
   for level = 1, 4 do
-    for ai, ap in ipairs(apts) do
-      for di, dp in ipairs(dpts) do
-        if math.max(ap.lvl, dp.lvl) == level then
-          rays = rays + 1
-          if heavyLine == nil then
-            for _, piece in ipairs(heavy) do
-              if obscures(piece, ai, di, ap, dp) then
-                heavyLine, heavyBy = {ap, dp, level}, piece
-                break
-              end
-            end
+    local list = LOS_PAIRS[level]
+    for k = 1, #list, 2 do
+      local ai, di = list[k], list[k + 1]
+      local ap, dp = apts[ai], dpts[di]
+      rays = rays + 1
+      if heavyLine == nil then
+        for _, piece in ipairs(heavy) do
+          if obscures(piece, ai, di, ap, dp) then
+            heavyLine, heavyBy = {ap, dp, level}, piece
+            break
           end
-          if obscureLine == nil and heavyLine == nil then
-            for _, piece in ipairs(other) do
-              if obscures(piece, ai, di, ap, dp) then
-                obscureLine, obscurer = {ap, dp, level}, piece
-                break
-              end
-            end
-          end
-          if clearLine == nil then
-            local hit = nil
-            if lastBlocker ~= nil and losPieceBlocks(lastBlocker, ai, di, ap, dp) then
-              hit = lastBlocker
-            else
-              for _, obb in ipairs(blockers) do
-                if obb ~= lastBlocker and losPieceBlocks(obb, ai, di, ap, dp) then
-                  hit, lastBlocker = obb, obb
-                  break
-                end
-              end
-            end
-            if hit == nil then
-              hit = losHitsCylinders(ctx, ap, dp)
-              if hit ~= nil and not closeVehicles[hit] then
-                farVehicleOnly = true
-              end
-            end
-            if hit == nil then
-              clearLine = {ap, dp, level}
-            elseif blockedLine == nil then
-              blockedLine, blocker = {ap, dp, level}, hit
-            end
-          end
-          if os.clock() - losFrameStart > LOS_FRAME_BUDGET then
-            if progress then losBarSet(progress(rays / totalPairs)) end
-            coroutine.yield(0)
-            losFrameStart = os.clock()
-            if ctx.gen ~= losVerdictGen then return nil end
-          end
-          if done() then break end
         end
+      end
+      if obscureLine == nil and heavyLine == nil then
+        for _, piece in ipairs(other) do
+          if obscures(piece, ai, di, ap, dp) then
+            obscureLine, obscurer = {ap, dp, level}, piece
+            break
+          end
+        end
+      end
+      if clearLine == nil then
+        local hit = nil
+        if lastBlocker ~= nil and losPieceBlocks(lastBlocker, ai, di, ap, dp) then
+          hit = lastBlocker
+        else
+          for _, obb in ipairs(blockers) do
+            if obb ~= lastBlocker and losPieceBlocks(obb, ai, di, ap, dp) then
+              hit, lastBlocker = obb, obb
+              break
+            end
+          end
+        end
+        if hit == nil then
+          hit = losHitsCylinders(ctx, ap, dp)
+          if hit ~= nil and not closeVehicles[hit] then
+            farVehicleOnly = true
+          end
+        end
+        if hit == nil then
+          clearLine = {ap, dp, level}
+        elseif blockedLine == nil then
+          blockedLine, blocker = {ap, dp, level}, hit
+        end
+      end
+      if os.clock() - losFrameStart > LOS_FRAME_BUDGET
+          and not losPause(ctx, progress and progress(rays / totalPairs)) then
+        return nil
       end
       if done() then break end
     end
@@ -1544,7 +1581,8 @@ function losVerdictCoroutine()
   end
   if leader == nil then return finish() end
 
-  -- seen[a][d]: attacker a sees defender d (only filled as far as needed).
+  -- attackerSees[guid]: this attacker sees some defender; defenderSeen[guid]:
+  -- some attacker sees this defender (only filled as far as needed).
   local attackerSees, defenderSeen = {}, {}
 
   -- Step 1: the leader's witness lines, and which defenders are obscured.
@@ -1581,9 +1619,11 @@ function losVerdictCoroutine()
           table.insert(byOrder, label)
         end
       end
-      losLog((def.name or "mini") .. ": " .. (result.clear and "green" or "NO green") .. ", "
-        .. (result.obscured and ("obscured by " .. tostring(result.by.name) .. " [" .. tostring(result.by.cover) .. "]") or "not obscured")
-        .. " - " .. result.rays .. " rays")
+      if LOS_DEBUG then
+        losLog((def.name or "mini") .. ": " .. (result.clear and "green" or "NO green") .. ", "
+          .. (result.obscured and ("obscured by " .. tostring(result.by.name) .. " [" .. tostring(result.by.cover) .. "]") or "not obscured")
+          .. " - " .. result.rays .. " rays")
+      end
       table.insert(witnesses, {clear = result.clear, blocked = result.red})
     end
   end
@@ -1644,9 +1684,9 @@ function losVerdictCoroutine()
     end)
     for _, def in ipairs(order) do
       if not (attackerSees[a.guid] and defenderSeen[def.guid]) then
-        local clear, _, rays = losSearch(ctx, a.pos, attSil, def.pos, defSil, false, LOS_MODEL_LEVEL,
+        local clear, rays = losSearch(ctx, a.pos, attSil, def.pos, defSil, LOS_MODEL_LEVEL,
           function(f) return 60 + 40 * ((i - 1) + f) / #others end)
-        if clear == nil and rays == nil then return finish() end
+        if rays == nil then return finish() end
         totalRays = totalRays + rays
         if clear ~= nil then
           attackerSees[a.guid] = true
@@ -1683,7 +1723,9 @@ function losVerdictCoroutine()
   losSummaryShow(green, red, coverText, string.format(
     "Attackers in sight of an enemy: %d / %d     Defenders in sight: %d / %d",
     attackersIn, attackersAll, defendersIn, defendersAll))
-  losLog(string.format("verdict done in %.2f s, %d rays", os.clock() - started, totalRays))
+  if LOS_DEBUG then
+    losLog(string.format("verdict done in %.2f s, %d rays", os.clock() - started, totalRays))
+  end
   local token = getObjectFromGUID(request.tokenGuid)
   if token ~= nil then
     token.call("losVerdictDone", {gen = request.gen})

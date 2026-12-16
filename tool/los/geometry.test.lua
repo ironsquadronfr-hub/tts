@@ -209,6 +209,50 @@ test("sample points: 81 per silhouette over four levels", function()
   check(level1 == 9, "expected a 3x3 first level, got " .. level1)
 end)
 
+test("sample points: a search up to level 3 keeps 45 points, at their index", function()
+  local all = T.samplePoints({x = 1, y = 0, z = 2}, {r = 0.5, h = 1.7, o = 0}, {x = 10, y = 0, z = -3})
+  local some = T.samplePoints({x = 1, y = 0, z = 2}, {r = 0.5, h = 1.7, o = 0}, {x = 10, y = 0, z = -3}, 3)
+  local kept = 0
+  for i = 1, 81 do
+    if some[i] ~= nil then
+      kept = kept + 1
+      check(some[i].x == all[i].x and some[i].y == all[i].y and some[i].z == all[i].z, "point " .. i .. " moved")
+    else
+      check(all[i].lvl == 4, "point " .. i .. " of level " .. all[i].lvl .. " left out")
+    end
+  end
+  check(kept == 45, "expected 45 points, got " .. kept)
+end)
+
+-- The box filter decides which lines are green without looking at
+-- triangles: checked against a dense walk along the segment.
+test("box slab test matches a dense walk of the segment", function()
+  local hits, n = 0, 3000
+  for _ = 1, n do
+    local obb = {center = {x = rnd(-1, 1), y = rnd(0, 1), z = rnd(-1, 1)},
+      half = {x = rnd(0.2, 2), y = rnd(0.2, 2), z = rnd(0.2, 2)}}
+    local p = {rnd(-4, 4), rnd(-3, 4), rnd(-4, 4)}
+    local q = {rnd(-4, 4), rnd(-3, 4), rnd(-4, 4)}
+    local t0, t1 = T.slabLocal(p[1], p[2], p[3], q[1], q[2], q[3], obb)
+    local c, h = obb.center, obb.half
+    local inside = false
+    for k = 0, 4000 do
+      local t = k / 4000
+      local x, y, z = p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, p[3] + (q[3] - p[3]) * t
+      if math.abs(x - c.x) <= h.x and math.abs(y - c.y) <= h.y and math.abs(z - c.z) <= h.z then
+        inside = true
+        check(t0 ~= nil and t >= t0 - 1e-9 and t <= t1 + 1e-9, "a point inside the box is outside [t0, t1]")
+      end
+    end
+    -- a miss of the dense walk may still graze the box between two steps
+    if t0 ~= nil then
+      check(t1 - t0 < 1 / 2000 or inside, "the box was crossed but no step fell inside")
+      hits = hits + 1
+    end
+  end
+  check(hits > n / 10 and hits < n * 9 / 10, "test lines should both hit and miss (" .. hits .. "/" .. n .. ")")
+end)
+
 if failures > 0 then
   print(failures .. " test(s) failed")
   os.exit(1)
