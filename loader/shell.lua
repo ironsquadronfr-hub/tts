@@ -31,8 +31,10 @@ SHELL_VERSION = 3
 -- and a small file per channel names the channel's current release:
 --   <RELEASES_BASE>beta.json             {"version": "beta-2026-12-16-3"}
 --   <RELEASES_BASE>beta-2026-12-16-3/    manifest.json, brain.lua, ...
--- A release folder never changes once published, so it is cached safely;
--- the channel file is asked for past the host's five-minute cache.
+-- A release folder never changes once published, so it is cached safely.
+-- The host caches every file five minutes, the channel file included (a
+-- query string does not get past it, measured 16/12/2026): a new release
+-- reaches the players within five minutes of its publication.
 RELEASES_BASE = 'https://raw.githubusercontent.com/ironsquadronfr-hub/tts/releases/'
 RELEASES = {stable = 'stable.json', beta = 'beta.json'}
 
@@ -589,7 +591,7 @@ end
 -- Reads which release the channel is on, then that release's manifest:
 -- onReady(base, manifest), base being the release's folder.
 local function resolveRelease(channel, onReady, onFail)
-  local pointer = RELEASES_BASE .. RELEASES[channel] .. '?t=' .. tostring(os.time())
+  local pointer = RELEASES_BASE .. RELEASES[channel]
   WebRequest.get(pointer, function(request)
     if request.is_error then
       return onFail('release server unreachable (' .. tostring(request.error) .. ')')
