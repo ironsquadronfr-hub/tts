@@ -217,5 +217,4 @@ function moveTemplatesOnDrop(color, obj)
   held[color] = nil
   hovered[color] = nil
   obj.setLock(true)
-  highestPoint = 0
-end
+  end

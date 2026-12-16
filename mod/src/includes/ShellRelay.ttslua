@@ -12,7 +12,7 @@
 -- Only list an event measured as not reaching the brain: one it hears
 -- itself would arrive twice.
 
-relayedEvents = ',onObjectCollisionEnter,onObjectCollisionStay,onObjectCollisionExit,onObjectNumberTyped,'
+relayedEvents = ',onObjectCollisionEnter,onObjectNumberTyped,'
 
 -- Returns what the handler returns: true on onObjectNumberTyped cancels
 -- TTS's own handling of the digit.

@@ -17,17 +17,17 @@ function showCohesionOnHoveredModel(hoverObject)
       end
       return
    end
-   if hoverObject then
-      if hoverObject.interactable then
-         if selectedUnitObj == hoverObject then
-            clearCohesionRuler()
-            selectedUnitObj = nil
-            return
-         end
-      end
+   -- Its own toggle state: sharing the range hotkey's selectedUnitObj, a
+   -- range then a cohesion on the same unit drew nothing, and two presses of
+   -- cohesion on another unit never turned it off.
+   if hoverObject and hoverObject.interactable and cohesionUnitObj == hoverObject then
+      clearCohesionRuler()
+      cohesionUnitObj = nil
+      return
    end
    clearCohesionRuler()
    spawnCohesionRuler(hoverObject)
+   cohesionUnitObj = hoverObject
 end
 
 function spawnCohesionRuler(cohesionSourceObject)

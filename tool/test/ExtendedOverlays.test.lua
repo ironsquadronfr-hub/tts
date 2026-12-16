@@ -21,7 +21,6 @@ Wait = {
 function getObjectFromGUID(guid) return objects[guid] end
 function getAllObjects() return {} end
 function broadcastToAll(text) said[#said + 1] = text end
-function refreshOverlayToggleUI() return true end
 function miniLeaderGUID() return nil end
 function getRangeRulerLinks() return {small = "original-small"} end
 function getCohesionLinks() return {small = "cohesion-small"} end

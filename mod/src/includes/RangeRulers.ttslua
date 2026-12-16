@@ -100,14 +100,11 @@ function showRangeOnHoveredModel(hoverObject)
   end
 end
 
--- Refactor this to work with the refactored spawnRangeRuler()
 function clearRangeRulers()
   if rangeRuler ~= nil then
     destroyObject(rangeRuler)
     rangeRuler = nil
   end
-
-  noRulers = true
 end
 
 
@@ -142,6 +139,4 @@ function spawnRangeRuler(rangeSourceObject, projectorBundleOverride)
   end
 
   rangeRuler = spawnFollowingProjector("Range Ruler", rulerBundleToSpawn, rangeSourceObject, true)
-
-  noRulers = false
 end

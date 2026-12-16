@@ -1,16 +1,11 @@
 require('!/CardSchema')
 require('!/Battlefield')
 require('!/data/ListBuilder')
-require('!/generated/cards')
 require('!/UI')
 require('!/LegionHelper')
 require('!/RangeRulers')
-require('!/Projector')
 require('!/Cohesion')
 require('!/LineOfSight')
-require('!/Brain')
--- Must stay AFTER !/RangeRulers and !/Cohesion: it captures their original
--- functions before shadowing them.
 require('!/ExtendedOverlays')
 require('!/DeferredSetup')
 require('!/Antivirus')
@@ -57,7 +52,9 @@ function onObjectSpawn(obj)
   projectorIntangible(obj)
 end
 
--- Suppression and wound tokens add up when stacked (see !/TokenCounters).
+-- A drop places a movement template or a flight stand, stands a mini up,
+-- adds up stacked suppression and wound tokens (see !/TokenCounters) and
+-- feeds the line of sight.
 function onObjectDrop(color, obj)
   moveTemplatesOnDrop(color, obj)
   flightStandOnDrop(color, obj)
@@ -166,11 +163,6 @@ function onload(saveData)
     templateInfo.templateBGUID = {
         small = {"b35f7f", "4536a9", "c6150a"}, medium = {"46d669", "7c0b7a", "a99aaa"}, large = {"53689b", "93219f", "62d768"}, huge = {"0975c7", "968781", "f80c9d"}
     }
-    templateInfo.templateCollider = {
-        "https://steamusercontent-a.akamaihd.net/ugc/874120727305531901/BA0C6DDDC393B87EEBC53774FD23812CC1F6740A/",
-        "https://steamusercontent-a.akamaihd.net/ugc/874120727305503775/8D94FFCC0574D5F4F41D85E3D08DDE6214DA33C3/",
-        "https://steamusercontent-a.akamaihd.net/ugc/874120727305374487/9F2189A39695F8B9D09A3A84EB718CA9486D6AB6/"
-    }
     -- math available here: https://docs.google.com/spreadsheets/d/1LD6spROJFw29c5L-lN1RJwqk7XplQShOj1Z8QQkBGf4/edit?usp=sharing
     -- formula is: ((tool - notch + base) * 0.5) /25.4
     templateInfo.aStart = {}
@@ -204,27 +196,20 @@ function onload(saveData)
     templateInfo.fontColor = {{0,0,0},{1,1,1},{1,1,1}}
     templateInfo.buttonHeight = {750,1400,2000}
 
-    templateInfo.diceTrayGUID = "3d3ac4"
-
     templateInfo.moveTemplate = {}
-    -- The colorTint fields below are decorative: setColorTint never reaches
-    -- these bundles' materials, the rendered color is baked into each shared
-    -- bundle. Kept in sync with the baked values so nobody chases a phantom
-    -- source of truth here.
+    -- The color of each speed is baked into its bundles (setColorTint does
+    -- not reach their materials).
     templateInfo.moveTemplate[1] = {}
-    templateInfo.moveTemplate[1].colorTint = {1,1,1}
     templateInfo.moveTemplate[1].shortBundle = "https://steamusercontent-a.akamaihd.net/ugc/1761462778007615968/4EE8D2332DCB6F4837551255CE5B1F240937BBE5/"
     templateInfo.moveTemplate[1].longBundle = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/movetool_long_speed1_isq_v1.unity3d"
     templateInfo.moveTemplate[1].sharedBundle = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/movetool_shared_speed1_isq_v1.unity3d"
 
 
     templateInfo.moveTemplate[2] = {}
-    templateInfo.moveTemplate[2].colorTint = {0.38,0.38,0.38}
     templateInfo.moveTemplate[2].shortBundle = "https://steamusercontent-a.akamaihd.net/ugc/1761462778009510155/77119B471FE3C51B06443F8ABE1C1B522431DF9B/"
     templateInfo.moveTemplate[2].longBundle = "https://steamusercontent-a.akamaihd.net/ugc/1761462778009510102/15B368A8D753AB35E1D60F7A377AE273EBEC0145/"
     templateInfo.moveTemplate[2].sharedBundle = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/movetool_shared_speed2_isq_v1.unity3d"
     templateInfo.moveTemplate[3] = {}
-    templateInfo.moveTemplate[3].colorTint = {1,0.36,0.32}
     templateInfo.moveTemplate[3].shortBundle = "https://steamusercontent-a.akamaihd.net/ugc/1761462778009510243/26BA9DD7881AF63E1A19EB6BF9802630D792F836/"
     templateInfo.moveTemplate[3].longBundle = "https://steamusercontent-a.akamaihd.net/ugc/1761462778009510200/6723334F35444B547AA1382AE80F12E3FE9B72B1/"
     templateInfo.moveTemplate[3].sharedBundle = "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/movetool_shared_speed3_isq_v1.unity3d"
@@ -256,27 +241,6 @@ function onload(saveData)
       poi = 1.0
     }
 
-    templateInfo.cohesionRadius = {
-      -- Troopers
-      small = 4.494485,
-      -- Tauntauns, Droidekas, Speeder Bikes, Mortars
-      medium = 5.45275,
-      -- AT-RTs, eWebs
-      large = 7.133865,
-      -- These are obviously incorrect, but currently cohesion does not matter for any of these units.
-      -- Landspeeder, AT-ST
-      huge = 8.622047244,
-      -- LAAT
-      laat = 9.803149606,
-      -- Occupier Tank
-      long = 13.0511811,
-       -- AAT, Saber Tank
-      epic = 11.57480315,
-      -- Snail
-      snail = 14.52755906
-    }
-
-    highestPoint = 0
 
     -- POI snap points (only POI tokens snap to them) stay off until a mission
     -- is set up, unless the save was made during one. Left a moment for a saved
@@ -296,7 +260,6 @@ function onload(saveData)
     ionBagGUID = "799a75"
     woundBagGUID = "276535"
     observationBagGUID = "aac68d"
-    poiBagGUID = "094230"
 
     whiteD8BagGUID = "014405"
     blackD8BagGUID = "79ead4"
@@ -310,8 +273,6 @@ function onload(saveData)
     Wait.time(initHotkeys, 1)
 
     -- LIST BUILDER info
-    redSelectedArmyFaction = ""
-    blueSelectedArmyFaction = ""
     listBuilder = buildListBuilder()
 
     dieRollerInfo = {}
@@ -383,27 +344,10 @@ function onload(saveData)
 
     gameController = {}
 
-    gameController.learningGameCartridgeGUID = "272d58"
     gameController.dataCartridgeGUID = "38fcd0"
     gameController.mountZoneGUID = "45d15b"
-    gameController.standardMapsGUID = "e451ae"
-    gameController.battleLinesCompetitiveMapsGUID = "e7b6f3"
-    gameController.battleLinesCreativeMapsGUID = "90e744"
 
     gameController.customMapsGUID = "5f844e"
-    gameController.competitiveTerrainCartridgeGUID = "cbd273"
-    gameController.tournamentMapsGUID = "b0e1fc"
-    gameController.userMapsGUID = "918e4e"
-    gameController.gatheringLegionsMapsGUID = "b87979"
-    gameController.deploymentOverlaysGUID = "208a88"
-    gameController.objectiveCardsGUID = "8eea59"
-    gameController.deploymentCardsGUID = "924285"
-    gameController.conditionsCardsGUID = "3494a8"
-    gameController.battlefieldCardsGUID = "9ef154"
-
-    -- the box of the computer, and its screen
-    screenGUID = "33d1ed"
-    computerScreenGUID = "cc5c01"
 
     -- HIGHLIGHT TINTS
     highlightTints = {}
@@ -628,23 +572,25 @@ function standbyTokens()
     -- save keeps and a reload (or an undo) brings back with no attack to own
     -- them: wipe them like the rulers below.
     Global.setVectorLines({})
-    local allObjs = getAllObjects()
-    for i, obj in pairs(allObjs) do
+    -- The rulers, templates and rings are only referenced from volatile
+    -- script state: one that made it into a save could never be cleared
+    -- after a load or an undo, so they are swept.
+    local swept = {
+        ["Cohesion Ruler"] = true, ["Movement Template (A)"] = true,
+        ["Movement Template (B)"] = true, ["Flight Ruler"] = true,
+        ["Flight Line"] = true, ["Range Ruler"] = true,
+        ["Deployment Boundary"] = true, ["Maximum Move"] = true,
+        ["Height Guide"] = true,
+    }
+    for _, obj in ipairs(getAllObjects()) do
         if obj.getVar("isAToken") == true then
             obj.call("standby")
-        -- The movement templates are named "(A)" and "(B)": the sweep looked
-        -- for a bare "Movement Template" and never found them.
-        -- "Maximum Move" joins the sweep: like the rulers, the only reference
-        -- to the ring lives in volatile script state, so one that made it
-        -- into a save can never be cleared again after a load or an undo.
-        elseif obj.getName() == "Cohesion Ruler" or obj.getName() == "Movement Template (A)" or obj.getName() == "Movement Template (B)" or obj.getName() == "Flight Ruler" or obj.getName() == "Flight Line" or obj.getName() == "Range Ruler" or obj.getName() == "Deployment Boundary" or obj.getName() == "Maximum Move" or obj.getName() == "Height Guide" then
+        elseif swept[obj.getName()] then
             destroyObject(obj)
         end
     end
 end
 
-
-function dummy() end
 
 -- Shows or hides the clocks according to the saved state of the floating UI.
 -- The times themselves are never touched here: a game starts at 01:30:00
@@ -719,7 +665,7 @@ end
 
 -- Token Hotkeys --
 function initTokenHotkeys()
-  globalBagGUIDs = {
+  local globalBagGUIDs = {
     Aim = aimBagGUID,
     Dodge = dodgeBagGUID,
     Standby = standbyBagGUID,
@@ -743,7 +689,6 @@ function initTokenHotkeys()
           deliverCounterToCursor(counterKinds[hotkeyName], hoverObject, cursorPosition)
           return
         end
-        -- local bagGUID = Global.getVar(varName)
         if bagGUID then
           local bag = getObjectFromGUID(bagGUID)
           if bag ~= nil then

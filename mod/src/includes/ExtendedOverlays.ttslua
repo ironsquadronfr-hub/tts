@@ -15,18 +15,6 @@
 --   * multiRange: the range hotkey keeps several ranges at once (the mod's
 --     own keeps one).
 -- The maximum move ring is not handled here: it stays the mod's own.
---
--- Load order matters: this file must be required AFTER !/RangeRulers and
--- !/Cohesion, because it captures their original functions before shadowing
--- them (see the aliases just below).
-
-
--- Capture the ORIGINAL Global functions loaded by !/RangeRulers BEFORE we
--- overwrite them below: the toggle wrapper resolves them by NAME at call
--- time  -  without aliasing them, the original toggle would route back
--- into our extended versions, defeating the original mode entirely.
-spawnRangeRulerOriginalGlobal     = spawnRangeRuler
-clearRangeRulersOriginalGlobal    = clearRangeRulers
 
 activeOverlays = activeOverlays or {}
 
@@ -50,7 +38,7 @@ end
 
 
 -- ============================================
--- RENDERER: one real Unity Projector per active overlay, the same kind of
+-- RENDERER: one projector per active overlay, the same kind of
 -- object the mod's original overlays spawn.
 --
 -- What this layer owns, and the vanilla mod does not:
@@ -171,7 +159,7 @@ TOKEN_RING_BUNDLES["Advantage / Asset Token"] = TOKEN_RING_BUNDLES["Objective To
 -- Per family: the name TTS gives the spawned object.
 --
 -- The names are deliberately the vanilla ones. standbyTokens (Global) and
--- removeLockedRulers (GAME_CONTROLLER) sweep by name, so our Projectors
+-- removeLockedRulers (computer/ToolsCtl) sweep by name, so our Projectors
 -- inherit the mod's own cleanup.
 local PROJECTOR_NAME = {
     range    = "Range Ruler",
@@ -352,13 +340,6 @@ function gClearRange(params)
     local fig = getObjectFromGUID(params.figGUID)
     if not fig then return end
     removeOverlay(fig.getGUID() .. ":range")
-    -- Original mode: also destroy the vanilla bundle this fig owns. It was
-    -- spawned in the Global scope by gRangeTrigger, so the token's own
-    -- exitTargetingMode/clearRangeRulers cannot reach it.
-    if originalRangeGUID == params.figGUID then
-        pcall(clearRangeRulersOriginalGlobal)
-        originalRangeGUID = nil
-    end
 end
 
 function gToggleRange(params)
@@ -372,8 +353,7 @@ function gToggleRange(params)
     end
 end
 
--- Note: no onObjectPickUp/onObjectDrop handlers here (the Global's
--- onObjectDrop only feeds !/TokenCounters). Cohesion, like Range, stays
+-- Note: no onObjectPickUp/onObjectDrop handlers here. Cohesion, like Range, stays
 -- visible during a drag and follows because the brain moves its Projector
 -- (!/Followers); the vanilla onPickedUp clear is neutralized in
 -- gClearCohesion while the fig is held.
@@ -403,8 +383,8 @@ end
 -- or "extended" (the extended overlays). Per-seat modes were dropped on
 -- purpose: any rendered overlay is visible to every player (TTS engine
 -- limitation), so one player triggering an original Projector shows it to
--- the whole table anyway. The switch is the overlay toggle button in the
--- bottom-right menu: default grey = off (originals, untouched), green = on.
+-- the whole table anyway. The switches are in the computer screen's options
+-- (off by default: the originals, untouched).
 -- ============================================
 
 overlayMode = overlayMode or "original"  -- "original" | "extended", table-wide
@@ -439,41 +419,13 @@ function setOverlayOptionsFromSave(options, mode)
   syncOverlayMode()
 end
 
--- Which fig currently owns the vanilla (original-mode) Range bundle, so a
--- second trigger on the same fig turns it off like vanilla
--- showRangeOnHoveredModel does.
-originalRangeGUID = originalRangeGUID or nil
-
+-- The range a token or a POI asks for. Its callers only come here once
+-- extendedOverlaysOn() said yes, so the extended renderer always draws it.
+-- The WHOLE params table is forwarded: the hover hotkey's forceFigMode,
+-- which resolveOverlayBundle reads, must reach gToggleRange.
 function gRangeTrigger(params)
-    if not params or not params.figGUID then return end
-    local fig = getObjectFromGUID(params.figGUID)
-    if not fig then return end
-    if overlayMode ~= "original" then
-        -- Forward the WHOLE params table. Rebuilding it with figGUID alone
-        -- dropped forceFigMode, which the hover hotkey sets and
-        -- resolveOverlayBundle reads: the fig-leader bands documented for a
-        -- hovered token never rendered, its own single ring did instead.
-        -- showRangeOnHoveredModel already forwards it, so the same gesture
-        -- gave two different results depending on which path it took.
+    if params and params.figGUID and getObjectFromGUID(params.figGUID) then
         gToggleRange(params)
-        return
-    end
-    -- The vanilla bundle Range lives in the GLOBAL scope: !/RangeRulers is
-    -- required by Global, while figs only require !/Cohesion. Calling
-    -- fig.call("spawnRangeRulerOriginal", fig) therefore ALWAYS raised
-    -- "no such function"; the pcall swallowed it and we fell through to the
-    -- extended renderer, so the original mode silently drew extended overlays instead of
-    -- the original Projector. Route through the Global aliases captured at
-    -- the top of this block instead.
-    local wasOn = (originalRangeGUID == params.figGUID)
-    pcall(clearRangeRulersOriginalGlobal)
-    originalRangeGUID = nil
-    if not wasOn then
-        if pcall(function() spawnRangeRulerOriginalGlobal(fig) end) then
-            originalRangeGUID = params.figGUID
-        else
-            gToggleRange(params)
-        end
     end
 end
 
@@ -503,15 +455,14 @@ local function wipeOverlays()
             end
         end
     end
-    -- The original-mode Range bundle is spawned from the Global scope, which
-    -- getAllObjects() above does not cover; forget the hover-hotkey's toggle
-    -- identity too, or its next press on the same unit is a dead click.
-    pcall(clearRangeRulersOriginalGlobal)
+    -- The hover hotkey's ruler is the Global's own, which getAllObjects()
+    -- above does not cover; forget its toggle identity too, or its next
+    -- press on the same unit is a dead click.
+    pcall(clearRangeRulers)
     selectedUnitObj = nil
-    originalRangeGUID = nil
 end
 
--- The one switch of old (and of the floating menu): all of them together.
+-- All the options together, on or off.
 function toggleExtendedOverlays(_, _, _)
     local on = overlayMode ~= "extended"
     for _, name in ipairs(OVERLAY_OPTIONS) do overlayOptions[name] = on end
@@ -521,10 +472,9 @@ function toggleExtendedOverlays(_, _, _)
         on and "Extended range and cohesion overlays ON for the whole table."
            or "Extended range and cohesion overlays OFF: the mod's original overlays are back.",
         on and {0.55, 0.9, 0.6} or {0.9, 0.75, 0.55})
-    deferOverlayToggleRefresh()
 end
 
--- One of the four, from the computer screen.
+-- One option, from the computer screen.
 function toggleOverlayOption(name)
     if not OVERLAY_OPTION_TEXT[name] then return end
     overlayOptions[name] = not overlayOn(name)
@@ -532,119 +482,12 @@ function toggleOverlayOption(name)
     wipeOverlays()
     broadcastToAll(OVERLAY_OPTION_TEXT[name] .. (overlayOn(name) and ": ON" or ": OFF") .. " for the whole table.",
         overlayOn(name) and {0.55, 0.9, 0.6} or {0.9, 0.75, 0.55})
-    deferOverlayToggleRefresh()
 end
-
-local function findXmlNodeById(tree, id)
-    for _, node in ipairs(tree) do
-        if node.attributes and node.attributes.id == id then return node, tree end
-        if node.children then
-            local found, parent = findXmlNodeById(node.children, id)
-            if found then return found, parent end
-        end
-    end
-    return nil, nil
-end
-
--- getXmlTable hands back a text written over indented lines (the Welcome
--- changelog) with its indentation, and setXmlTable indents it once more:
--- the spaces double on every pass (22 -> 44 -> 88 ... measured 15/11/2026;
--- 16 passes left a 17 MB UI). Trimming the line starts keeps it stable, and
--- shrinks back a table that has already swollen.
-local function trimXmlTextIndent(nodes)
-    for _, node in ipairs(nodes) do
-        if type(node.value) == "string" then
-            node.value = node.value:gsub("\n[ \t]+", "\n")
-        end
-        if node.children then trimXmlTextIndent(node.children) end
-    end
-end
-
--- UI: single overlay toggle button in the bottom-right
--- legionFloatingMenu.
-function refreshOverlayToggleUI()
-    -- The toggle moved to the computer screen (TOOLS > Table options,
-    -- 29/11/2026): the floating menu keeps Welcome and Chess Clocks only.
-    if computerScreenGUID then return true end
-    -- While the table is still assembling (or Steam is failing to serve its
-    -- content), the vanilla XML is not up yet: getXmlTable returns nothing,
-    -- and pushing an empty table back logs "<UI.setXmlTable>: table was
-    -- null". Nothing to edit into means nothing to do.
-    local tree = Global.UI.getXmlTable()
-    if not tree or #tree == 0 then return false end
-    local menu = findXmlNodeById(tree, "legionFloatingMenu")
-    if menu and menu.children then
-        local isExtended = (overlayMode == "extended")
-        local attrs = {
-            id = "overlayToggleMenuButton",
-            onClick = uiHandler("toggleExtendedOverlays"),
-            tooltip = isExtended
-                and "Extended range and cohesion overlays: ON"
-                or  "Extended range and cohesion overlays: OFF",
-        }
-        -- Same plate as its siblings (Welcome, Chess Clocks); ON is outlined
-        -- in orange.
-        attrs.image = isExtended and "uiButtonActive" or "uiButton"
-        attrs.colors = "#FFFFFF|#D8D8D8|#B8B8B8|#FFFFFF"
-        local button = {
-            tag = "Button",
-            attributes = attrs,
-            children = {{
-                -- White PNG sprite (CustomUIAssets "overlayToggleIcon"), tinted per
-                -- state: grey when off, orange when on. The shape lives in the
-                -- alpha channel, which is what makes the tint work.
-                tag = "Image",
-                attributes = {
-                    image = "overlayToggleIcon",
-                    color = isExtended and "#E8801A" or "#9AA0AA",
-                    preserveAspect = "true",
-                    raycastTarget = "false",
-                },
-            }},
-        }
-        local placed = false
-        for i, c in ipairs(menu.children) do
-            if c.attributes and c.attributes.id == "overlayToggleMenuButton" then
-                menu.children[i] = button
-                placed = true
-                break
-            end
-        end
-        if not placed then
-            for i, c in ipairs(menu.children) do
-                if c.attributes and c.attributes.interactable == "false" then
-                    menu.children[i] = button
-                    break
-                end
-            end
-        end
-    end
-    trimXmlTextIndent(tree)
-    Global.UI.setXmlTable(tree)
-end
-
--- Defer one frame: TTS throws a UTF-8 byte-buffer encoding error if we
--- rebuild the UI XML synchronously inside a click handler. pcall guards
--- against any residual race.
-function deferOverlayToggleRefresh()
-    Wait.frames(function() pcall(refreshOverlayToggleUI) end, 1)
-end
-
--- Initial UI build. The vanilla XML can come up late -- slow or absent
--- connectivity delays it past any fixed timer -- so retry until it is there
--- rather than fire once and miss the menu.
-local function initialOverlayToggleRefresh(tries)
-    local ok, done = pcall(refreshOverlayToggleUI)
-    if (not ok or done == false) and tries > 0 then
-        Wait.time(function() initialOverlayToggleRefresh(tries - 1) end, 2)
-    end
-end
-Wait.time(function() initialOverlayToggleRefresh(30) end, 2)
 
 -- Note: we deliberately do NOT override the global spawnRangeRuler /
 -- clearRangeRulers / showRangeOnHoveredModel chain at the Lua scope where
 -- the vanilla mod defines it. Overriding spawnRangeRuler from a token
 -- script reproducibly SIGSEGV'd TTS on Mac in May 2026 (Mono GC stack
 -- corruption). Extended-mode routing happens via the g* functions called from our
--- own hotkey/button wrappers; the originals stay reachable for
--- original-mode players via spawnRangeRulerOriginalGlobal aliases above.
+-- own hotkey/button wrappers; the originals stay as they are for
+-- original-mode players.
