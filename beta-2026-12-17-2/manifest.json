@@ -1,0 +1,39 @@
+{
+  "version": "beta-2026-12-17-2",
+  "brain": "brain.lua",
+  "ui": "ui.xml",
+  "objects": "objects.jsonl",
+  "uiAssets": [
+    {
+      "name": "swlLogo",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/swl-logo-v1.png",
+      "type": 0
+    },
+    {
+      "name": "swlVeilBackdrop",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/veil-backdrops/swl-backdrop-1.jpg",
+      "type": 0
+    },
+    {
+      "name": "PalpatinePoster",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/e9ef8988b4bde0cb1dbe.png"
+    },
+    {
+      "name": "navyPoster",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/3aab892cb30026762689.jpg"
+    },
+    {
+      "name": "ObiWanPoster",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/3ae827d6ca1058d7abff.jpg"
+    },
+    {
+      "name": "rangeRuler",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/6c91609fbf40b601d50b.png"
+    },
+    {
+      "name": "overlayToggleIcon",
+      "url": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/iron_squadron_logo_v2.png"
+    }
+  ],
+  "brainState": ""
+}
