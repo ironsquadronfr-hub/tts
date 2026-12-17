@@ -9,5 +9,6 @@ once per host).
 - `beta.json`, `stable.json` — `{"version": "<folder>"}`: the release each
   channel installs.
 
-Publish a Beta with the "Publish Beta" workflow; a Stable is only ever a Beta
-promoted with the "Promote to Stable" workflow (approval required).
+Today a release is published by hand: its folder is added, then the channel's
+file points at it. Planned: a "Publish Beta" workflow, and a Stable only ever a
+Beta promoted with a "Promote to Stable" workflow (approval required).
