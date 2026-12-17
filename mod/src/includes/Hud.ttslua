@@ -24,7 +24,7 @@ local HUD_W, HUD_H = 600, 340
 local HUD_TOP = 74
 -- The menu: its content's width (31-wide buttons, 3 of padding and 1 of
 -- border on each side) plus a margin from the screen's edge.
-MENU_GUID = "a1e0c5"
+local MENU_GUID = "a1e0c5"
 local MENU_W, MENU_H, MENU_MARGIN = 31 + 2 * 3 + 2 * 1, 2 * 29 + 2 * 3 + 2 * 1, 8
 
 -- Line colours of the line of sight, as drawn on the table.
@@ -129,7 +129,7 @@ function menuBuild(welcomeOpen)
         clocks = menuButton("{en}Chess clocks{fr}Pendules", "timer-outline", "menuEvent"),
       }}, {space = "screen-fit", anchor = "center", width = MENU_W + MENU_MARGIN, height = MENU_H, x = 5000, y = 0})
     menuSet("welcome", "selected", welcomeOpen == true)
-    menuSet("clocks", "selected", chessClocksShown ~= nil and chessClocksShown() or false)
+    menuSet("clocks", "selected", chessClocksShown())
   end
   Wait.condition(build, function() return getObjectFromGUID(MENU_GUID) ~= nil end, 10)
 end
