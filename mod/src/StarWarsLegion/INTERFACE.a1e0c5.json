@@ -1,0 +1,41 @@
+{
+  "Object": {
+    "GUID": "a1e0c5",
+    "Name": "BlockSquare",
+    "Transform": {
+      "posX": 55.2,
+      "posY": -3.5,
+      "posZ": 0.6,
+      "rotX": 0.0,
+      "rotY": 0.0,
+      "rotZ": 0.0,
+      "scaleX": 0.1,
+      "scaleY": 0.1,
+      "scaleZ": 0.1
+    },
+    "Nickname": "INTERFACE",
+    "Description": "",
+    "GMNotes": "",
+    "ColorDiffuse": {
+      "r": 0.03,
+      "g": 0.03,
+      "b": 0.04
+    },
+    "LayoutGroupSortIndex": 0,
+    "Locked": true,
+    "Grid": true,
+    "Snap": true,
+    "IgnoreFoW": false,
+    "MeasureMovement": false,
+    "DragSelectable": false,
+    "Autoraise": true,
+    "Sticky": true,
+    "Tooltip": false,
+    "GridProjection": false,
+    "HideWhenFaceDown": false,
+    "Hands": false,
+    "LuaScript": "#include ./INTERFACE.a1e0c5.lua",
+    "LuaScriptState": "",
+    "XmlUI": ""
+  }
+}

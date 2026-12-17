@@ -1,0 +1,16 @@
+-- INTERFACE: an invisible object, hidden with the brain inside the computer
+-- screen, that carries the menu (Welcome, Chess clocks) on the middle of the
+-- right edge of the screen. An object carries one Visual UI document: the
+-- brain's is the HUD along the top, the computer screen's the welcome
+-- window. The brain builds the menu (menuBuild in includes/Hud.ttslua); its
+-- clicks come here and go on to the brain.
+
+require('!/Brain')
+
+function onLoad()
+  self.interactable = false
+end
+
+function menuEvent(_player, event)
+  Brain().call("menuEvent", {id = event.id})
+end

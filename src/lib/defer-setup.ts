@@ -55,6 +55,13 @@ const NEVER_DEFER = new Map<string, string>([
     // filled), and it is the first thing players use at the table.
     'computer screen: build_release fills its REPATRIATED_ASSETS',
   ],
+  [
+    'a1e0c5',
+    // INTERFACE carries the menu (Welcome, Chess clocks) that the brain
+    // draws at load (menuBuild): in the crate, the menu would only come up
+    // once the cascade is over.
+    'interface: carries the menu the brain draws at load',
+  ],
 ]);
 
 interface ManifestEntry {

@@ -1,24 +1,31 @@
 -- The mod's heads-up display, drawn by TTS 2.0 itself (Visual UI), so it
--- takes each player's own theme (Glass, Light, Dark or their own): the
--- Welcome and Chess clocks buttons, the chess clocks banner, the line of
--- sight summary, the list import toasts. One document on the brain, along the top of the screen.
+-- takes each player's own theme (Glass, Light, Dark or their own).
 --
--- Placement, measured 16-17/12/2026 at Interface Scale 0.73, 1 and 1.5:
--- Visual UI anchors to the centre or a corner only, and a centre offset
--- drifts with each player's Interface Scale (the menu went off screen at
--- 1.5). "screen-fit" keeps the whole document on screen, so a huge upward
--- offset pins it to the top edge at any scale; its width scales with the
--- native top bar, centred too, so the menu stays just left of it. The empty
--- parts of the document let the pointer through, to the table and to TTS's
--- own toolbars.
+-- The HUD, on the brain, along the top of the screen: the chess clocks
+-- banner, the line of sight summary, the list import toasts. Visual UI
+-- anchors to the centre or a corner only, and a centre offset drifts with
+-- each player's Interface Scale; "screen-fit" keeps the whole document on
+-- screen, so a huge upward offset pins it to the top edge at any scale
+-- (measured at 0.73, 1 and 1.5). Its empty parts let the pointer through, to
+-- the table and to TTS's own toolbars.
+--
+-- The menu (Welcome, Chess clocks), on the INTERFACE object, on the middle
+-- of the right edge: TTS puts nothing there. Glued to a native bar it was
+-- hidden as soon as a player's settings made that bar wider (Pro Mode off
+-- writes each button's name, a theme can enlarge them) and no script can
+-- read those settings (17/12/2026). Checked there with Pro Mode on and off,
+-- Glass, Light and Dark at 0.68 and 1, Classic and Legacy by Martin.
 
 require('!/Brain')
 
--- Half the native top bar, the gap left of it and the menu, in UI units.
--- The menu's width is its content's: two 31-wide buttons, 3 of padding and
--- 1 of border on each side (78 left an empty strip on its right, 17/12/2026).
-local HUD_BAR_HALF, HUD_GAP, HUD_MENU_W = 153, 12, 2 * 31 + 2 * 3 + 2 * 1
 local HUD_W, HUD_H = 600, 340
+-- The HUD starts this far down, clear of TTS's top bar in its tallest
+-- forms (Pro Mode off, Legacy theme): 54 went under it (17/12/2026).
+local HUD_TOP = 74
+-- The menu: its content's width (31-wide buttons, 3 of padding and 1 of
+-- border on each side) plus a margin from the screen's edge.
+MENU_GUID = "a1e0c5"
+local MENU_W, MENU_H, MENU_MARGIN = 31 + 2 * 3 + 2 * 1, 2 * 29 + 2 * 3 + 2 * 1, 8
 
 -- Line colours of the line of sight, as drawn on the table.
 local LOS_GREEN_COLOR, LOS_RED_COLOR = "#5BE35B", "#FF5A5A"
@@ -66,17 +73,8 @@ end
 function hudBuild()
   local nodes = {
     root = {component = "tts.stack", props = {gap = 8},
-      style = {width = HUD_W, padding = 0, paddingTop = 9, align = "center"},
-      children = {"menuRow", "clockButton", "los", "toasts"}},
-
-    menuRow = {component = "tts.stack", props = {direction = "row", gap = 0},
-      style = {width = HUD_W, padding = 0, paddingLeft = HUD_W / 2 - HUD_BAR_HALF - HUD_GAP - HUD_MENU_W},
-      children = {"menu"}},
-    menu = {component = "tts.stack", props = {direction = "row", gap = 0},
-      style = hudPanel({width = HUD_MENU_W, height = 37, padding = 3}),
-      children = {"welcome", "clocks"}},
-    welcome = menuButton("{en}Welcome{fr}Accueil", "book-open-page-variant", "toggleWelcomeDialog"),
-    clocks = menuButton("{en}Chess clocks{fr}Pendules", "timer-outline", "toggleChessClockUI"),
+      style = {width = HUD_W, padding = 0, paddingTop = HUD_TOP, align = "center"},
+      children = {"clockButton", "los", "toasts"}},
 
     -- The chess clocks banner, shown with the clocks: who is on the clock and
     -- their time, in their player colour (updateClockButton). Left click
@@ -115,6 +113,38 @@ function hudBuild()
   }
   self.VisualUI.setDocument({format = "tts-ui", version = 1, id = "legionHud", root = "root", nodes = nodes},
     {space = "screen-fit", anchor = "center", width = HUD_W, height = HUD_H, x = 0, y = -5000})
+end
+
+-- The menu, on the INTERFACE object (see the top of this file), built once
+-- it is on the table. Its clicks come back as menuEvent.
+function menuBuild(welcomeOpen)
+  local function build()
+    getObjectFromGUID(MENU_GUID).VisualUI.setDocument({format = "tts-ui", version = 1, id = "legionMenu",
+      root = "root", nodes = {
+        root = {component = "tts.stack", props = {gap = 0},
+          style = {width = MENU_W + MENU_MARGIN, padding = 0, paddingRight = MENU_MARGIN}, children = {"menu"}},
+        menu = {component = "tts.stack", props = {gap = 0},
+          style = hudPanel({width = MENU_W, padding = 3}), children = {"welcome", "clocks"}},
+        welcome = menuButton("{en}Welcome{fr}Accueil", "book-open-page-variant", "menuEvent"),
+        clocks = menuButton("{en}Chess clocks{fr}Pendules", "timer-outline", "menuEvent"),
+      }}, {space = "screen-fit", anchor = "center", width = MENU_W + MENU_MARGIN, height = MENU_H, x = 5000, y = 0})
+    menuSet("welcome", "selected", welcomeOpen == true)
+    menuSet("clocks", "selected", chessClocksShown ~= nil and chessClocksShown() or false)
+  end
+  Wait.condition(build, function() return getObjectFromGUID(MENU_GUID) ~= nil end, 10)
+end
+
+-- The menu's clicks, handed over by the INTERFACE object: {id}.
+function menuEvent(params)
+  if params.id == "welcome" then
+    toggleWelcomeDialog()
+  elseif params.id == "clocks" then
+    toggleChessClockUI()
+  end
+end
+
+function menuSet(id, name, value)
+  pcall(function() getObjectFromGUID(MENU_GUID).VisualUI.setProperty(id, name, value) end)
 end
 
 -- From any script: one property, or one style, of the HUD, quietly (a table

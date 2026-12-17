@@ -73,9 +73,9 @@ end
 -- the window waits for it.
 function initUI(showWelcome)
   hudBuild()
+  menuBuild(showWelcome)
   local function build()
     welcomeUI().setDocument(welcomeDocument(showWelcome), {space = "screen-fit", width = 700, height = 420})
-    hudSet("welcome", "selected", showWelcome == true)
   end
   Wait.condition(build, function() return welcomeUI() ~= nil end, 10)
 end
@@ -85,7 +85,7 @@ local function setWelcomeOpen(open)
   local ui = welcomeUI()
   if ui == nil then return end
   if open then ui.show("root") else ui.hide("root") end
-  hudSet("welcome", "selected", open)
+  menuSet("welcome", "selected", open)
 end
 
 function welcomeDialogOpen()
@@ -114,7 +114,7 @@ end
 function setChessClockUI(visible)
   local scale = visible and 0.7 or 0
   hudSet("clockButton", "visible", visible)
-  hudSet("clocks", "selected", visible)
+  menuSet("clocks", "selected", visible)
   getObjectFromGUID(clockGUIDs.blue).setScale({scale, scale, scale})
   getObjectFromGUID(clockGUIDs.red).setScale({scale, scale, scale})
 end
