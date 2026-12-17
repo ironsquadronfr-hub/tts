@@ -270,12 +270,24 @@ function spawnDeploymentBoundary(matrix, mirror)
   end
 end
 
-function clearDeploymentBoundary()
-    local battlefieldObjs = battlefieldZone.getObjects()
-    for _, obj in pairs(battlefieldObjs) do
+-- The deployment zones on the table, found by the tag every projector
+-- carries: a projector has no collider under TTS 2.0 (projectorIntangible),
+-- so the battlefield zone never sees it, and zones looked up there were
+-- never cleared and piled up at each new mission (seen 17/12/2026: five
+-- pairs on top of each other).
+function deploymentBoundaries()
+    local found = {}
+    for _, obj in ipairs(getObjectsWithTag("Projector")) do
         if obj.getName() == "Deployment Boundary" then
-            destroyObject(obj)
+            table.insert(found, obj)
         end
+    end
+    return found
+end
+
+function clearDeploymentBoundary()
+    for _, obj in ipairs(deploymentBoundaries()) do
+        destroyObject(obj)
     end
 end
 

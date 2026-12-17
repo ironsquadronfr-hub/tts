@@ -66,10 +66,7 @@ local function present(item)
   if item == "zones" then
     local zone = Deck:getDeploymentBoundary(game.mission.final.objective or "", game.mission.final.scenario)
     if not zone or #zone == 0 then return "none" end
-    for _, obj in ipairs(battlefieldZone.getObjects()) do
-      if obj.getName() == "Deployment Boundary" then return true end
-    end
-    return false
+    return #deploymentBoundaries() > 0
   end
   -- an Advantage always has its card to place, tokens or not
   if not ADVANTAGE_ITEMS[item] and #objectsOf(item) == 0 then return "none" end

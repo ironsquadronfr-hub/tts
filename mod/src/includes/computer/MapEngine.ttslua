@@ -71,9 +71,27 @@ function flipObjPos(pObj)
     pObj.setRotation(objRot)
 end
 
+-- What lies on the battlefield: what its zone sees, plus the projectors over
+-- it (deployment zones, POI guide). A projector has no collider under TTS 2.0
+-- (projectorIntangible), so the zone never sees it: a clear left them behind
+-- and a flip left them in place (17/12/2026).
+function battlefieldObjects()
+    local objs = battlefieldZone.getObjects()
+    local seen = {}
+    for _, obj in ipairs(objs) do seen[obj] = true end
+    local zp, zs = battlefieldZone.getPosition(), battlefieldZone.getScale()
+    for _, obj in ipairs(getObjectsWithTag("Projector")) do
+        local p = obj.getPosition()
+        if not seen[obj] and math.abs(p.x - zp.x) <= zs.x / 2 and math.abs(p.z - zp.z) <= zs.z / 2 then
+            table.insert(objs, obj)
+        end
+    end
+    return objs
+end
+
 function flipMap()
     --Get a list of any objects which are inside of the zone.
-    local allObjs = battlefieldZone.getObjects()
+    local allObjs = battlefieldObjects()
 
     --Check if the table we made is empty due to the zone being empty
     if #allObjs > 0 then
@@ -243,7 +261,7 @@ end
 -- Empties the battlefield zone. A piece pulled out of a cartridge by hand
 -- goes back into it: the cartridge must not lose it to a clear.
 function clearZones()
-    for _, object in ipairs(battlefieldZone.getObjects()) do
+    for _, object in ipairs(battlefieldObjects()) do
         if object ~= battlefieldTable and not isTableTrim(object) and not returnMapPiece(object) then
             destroyObject(object)
         end
