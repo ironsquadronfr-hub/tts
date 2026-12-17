@@ -15,7 +15,9 @@
 require('!/Brain')
 
 -- Half the native top bar, the gap left of it and the menu, in UI units.
-local HUD_BAR_HALF, HUD_GAP, HUD_MENU_W = 153, 12, 78
+-- The menu's width is its content's: two 31-wide buttons, 3 of padding and
+-- 1 of border on each side (78 left an empty strip on its right, 17/12/2026).
+local HUD_BAR_HALF, HUD_GAP, HUD_MENU_W = 153, 12, 2 * 31 + 2 * 3 + 2 * 1
 local HUD_W, HUD_H = 600, 340
 
 -- Line colours of the line of sight, as drawn on the table.
