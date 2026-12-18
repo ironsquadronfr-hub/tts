@@ -16,8 +16,7 @@
       },
       "minis": [
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540537100371/0B15B2810ABEBE5429E4A24852D96BAC2DC28BF7/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540537079134/11A17263AD81DC9D4271B7C6BD809B69141DCB61/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_cluke_v1.unity3d"
         }
       ],
       "commands": [
@@ -174,8 +173,7 @@
       },
       "minis": [
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540537137572/2AC01B05AF1576F49C3156EDB614E2C1804C2A42/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540537137853/F8E5FE7B221E9115B36E22C14E5707B7CFA6CFC3/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_leia_v1.unity3d"
         }
       ],
       "commands": [
@@ -216,8 +214,7 @@
       },
       "minis": [
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540540669649/C440F429AB1182944D329D0C16C3402DB731CA87/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540540669835/B4E395AA781518EAC4FBFFCB27BAA646201F411C/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_han_reb_v1.unity3d"
         }
       ],
       "commands": [
@@ -590,8 +587,7 @@
       },
       "minis": [
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540540669973/90DD9EA44756CCF9B2473302DC644F3AEEED07B4/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540540670117/5AA04499FC8CC467864F9F335601E6335C03326D/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_chewie_reb_v1.unity3d"
         }
       ],
       "commands": [
@@ -668,8 +664,7 @@
       },
       "minis": [
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/777357228030156264/12F93F60CC26F1FDC2B577D4014787B7CAFBF9A1/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/777357228030156398/F811CAE962A0BFE369544C0A96C251F5BF198B3A/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_opluke_v1.unity3d"
         }
       ],
       "commands": [
@@ -719,8 +714,7 @@
       },
       "minis": [
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/12156068449555787075/72FA088F80EDE7E6E0A21FBAD3EE4D5DDAF2F49D/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/10613978713855715706/A4967FFF05DC65508E6D66F2250565D79291664A/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_chewie_merc_v1.unity3d"
         }
       ],
       "commands": [
@@ -1198,16 +1192,13 @@
       },
       "minis": [
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540541173937/5179F4315AD6B0839454E1934E794A7F006C7813/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174467/18352D89A219B89F6C869D89B9EDE22822F7F950/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_wookiee_melee_leader_v1.unity3d"
         },
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174158/677BF72C323CFF2314C174393AFA361C398C5519/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174034/90C4A124BB82CCE0B5E38E13860ED49BB9A4973B/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_wookiee_melee_v1.unity3d"
         },
         {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174304/9053CDD2798CEA905F8486498D0104B6ACA2F078/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174467/18352D89A219B89F6C869D89B9EDE22822F7F950/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_wookiee_melee_v1.unity3d"
         }
       ]
     },

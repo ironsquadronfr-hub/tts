@@ -2697,8 +2697,7 @@
         "name": "General Grievous",
         "image": "https://steamusercontent-a.akamaihd.net/ugc/13889602850013621809/37188B84F5B6D6E49F5A9C62942D33562B65CF9E/",
         "mini": {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234780869167436/AAA2C61A17BB43F2673AF16D30BD0478B9AAAD2A/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234780869167571/EF86CBDA5F361282AD077D61FA81ABF0FEE061A0/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_grievous_v1.unity3d"
         },
         "leader": true,
         "points": 36,
@@ -2712,8 +2711,7 @@
         "name": "Luke Skywalker",
         "image": "https://steamusercontent-a.akamaihd.net/ugc/10466047961901782395/2898B46094ACFC7D44564F3E1B650BC01D8FA0C9/",
         "mini": {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540537100371/0B15B2810ABEBE5429E4A24852D96BAC2DC28BF7/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540537079134/11A17263AD81DC9D4271B7C6BD809B69141DCB61/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_cluke_v1.unity3d"
         },
         "leader": true,
         "points": 25,
@@ -2742,8 +2740,7 @@
         "name": "Chewbacca",
         "image": "https://steamusercontent-a.akamaihd.net/ugc/15050970341342733786/8231EFDD964C904D2B3F2B170525EA2B5AECE9AC/",
         "mini": {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540540669973/90DD9EA44756CCF9B2473302DC644F3AEEED07B4/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540540670117/5AA04499FC8CC467864F9F335601E6335C03326D/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_chewie_reb_v1.unity3d"
         },
         "leader": true,
         "points": 40,
@@ -3050,8 +3047,7 @@
         "name": "Bowcaster Wookiee",
         "image": "https://steamusercontent-a.akamaihd.net/ugc/59218081140084912/2AFB89610DC5DFDB593DC830F48E76682A5B78FA/",
         "mini": {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174665/9E1AA98159F76E271185345E9D347D7453C05D4B/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174034/90C4A124BB82CCE0B5E38E13860ED49BB9A4973B/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_wookiee_bowcaster_v1.unity3d"
         },
         "points": 31,
         "restrictions": {
@@ -3064,8 +3060,7 @@
         "name": "War Grove Bowcaster Wookiee",
         "image": "https://steamusercontent-a.akamaihd.net/ugc/13414379237997625766/14726FFE96CA384A16EACCE9DD85E061397FDA9E/",
         "mini": {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174665/9E1AA98159F76E271185345E9D347D7453C05D4B/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785234540541174034/90C4A124BB82CCE0B5E38E13860ED49BB9A4973B/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_wookiee_bowcaster_v1.unity3d"
         },
         "points": 31,
         "restrictions": {
@@ -3617,8 +3612,7 @@
         "name": "Obi-Wan Kenobi",
         "image": "https://steamusercontent-a.akamaihd.net/ugc/16739187061396312294/0BFA142DE447B3EAFC7447BBDBE40BB10C51A844/",
         "mini": {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/785236717873394134/94407058FBA842AD0FDCC0BBB8AB613EA9A739C2/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/785236717873394267/272C1C9A8C15C36DC5C10DD62D5EFCEF9BFF4496/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_obiwan_v1.unity3d"
         },
         "points": 25,
         "leader": true,
@@ -3821,8 +3815,7 @@
         "name": "Han Solo, Reckless Smuggler",
         "image": "https://steamusercontent-a.akamaihd.net/ugc/14172704663240194930/4ED01856C4723892D0296D594FC2593995759A7A/",
         "mini": {
-          "mesh": "https://steamusercontent-a.akamaihd.net/ugc/11142956928673458521/8743D92AC78311A00C61FFBDBDB9E91D9950BEB1/",
-          "diffuse": "https://steamusercontent-a.akamaihd.net/ugc/12562269575017159823/3C7D6BBF8434EEBB6D8A1E1BF354B122101C5B4C/"
+          "bundle": "https://raw.githubusercontent.com/ironsquadronfr-hub/swl-assets/main/assets/rayan_han_merc_v1.unity3d"
         },
         "points": 0,
         "restrictions": {
