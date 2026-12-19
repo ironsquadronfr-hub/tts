@@ -16,7 +16,8 @@ WELCOME_INTRO = "Welcome to Star Wars: Legion for TTS, [b]v10.0.0-beta[/b].\n\n"
 WELCOME_CHANGES_SINCE = "(Since last Beta)"
 WELCOME_CHANGES = {
   "Add: New miniatures by TsoullRayan: Luke, Leia, Han, Chewbacca, Han & Chewie, Ahsoka (Fulcrum),"
-    .. " Obi-Wan, Grievous, Ventress, ARC Troopers, Wookiee Warriors and their heavy weapons, Wookiee Chieftain",
+    .. " Obi-Wan, Grievous, Ventress, Captain Rex, ARC Troopers, Wookiee Warriors and their heavy weapons,"
+    .. " Wookiee Chieftain",
   "Add: Stable or Beta chosen when the mod loads, always the latest version, no resubscribing",
   "Add: Computer screen at the head of the table: map, mission, setup, score and tools in one place",
   "Add: Missions set up on the table: deployment zones and POI shown while choosing,"
