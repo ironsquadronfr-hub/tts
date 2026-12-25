@@ -63,11 +63,8 @@ function projectorIntangible(obj)
   if not obj.hasTag("Projector") then return end
   Wait.condition(function()
     if obj.isDestroyed() then return end
-    for _, ch in ipairs(obj.getChildren()) do
-      for _, go in ipairs(ch.getChildren()) do
-        for _, c in ipairs(go.getComponents("BoxCollider")) do c.set("enabled", false) end
-      end
-    end
+    -- At any depth: some bundles carry their box one level lower (16 of 88).
+    for _, c in ipairs(obj.getComponentsInChildren("BoxCollider")) do c.set("enabled", false) end
     projectorUnpark(obj)
   end, function() return obj.isDestroyed() or #obj.getChildren() > 0 end, 30)
 end
