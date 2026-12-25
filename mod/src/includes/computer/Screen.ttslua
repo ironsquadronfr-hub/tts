@@ -68,6 +68,8 @@ function onSave()
 end
 
 function onLoad(saved)
+  -- Alt zoom upright (TTS's default is upside down); relative to the object.
+  self.alt_view_angle = {0, 180, 0}
   math.randomseed(os.time())
   _G.Deck = Deck:create()
   local data = nil
