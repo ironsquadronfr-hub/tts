@@ -25,8 +25,8 @@
 --     detachProngs). Dropped, it is set on top of what lies under its prongs,
 --     never with a prong inside terrain. Grabbed by its prongs, the stand's
 --     own script turns them and the move leaves it alone (grabsProngs).
---   * The ruler takes the pointer's height, like the movement templates
---     (Martin's call), but never down into its own stand's prongs. Its own
+--   * The ruler lies on top of the terrain it crosses, like the movement
+--     templates, and never down into its own stand's prongs. Its own
 --     shape has no collider (it knocked the prongs lying under it): a thin
 --     slab above the stand's base is its collider, only there for the
 --     pointer to pick it up. Unlocked under the pointer, it is held in place
@@ -117,29 +117,9 @@ local function minimumMove(w)
   return 2 * w.r + w.len + 2 * (w.gap or 0)
 end
 
--- The top of what lies under a box footprint centred on (x, z), size
--- {width, length} along yaw (local +Z = (sin yaw, cos yaw)), among the
--- objects counts(o) accepts: a box swept down from fromY + 10 meets each
--- object at its highest point under the footprint (measured; rays at a few
--- points missed thin terrain in between). nil if nothing.
-local function boxTop(x, z, fromY, width, length, yaw, counts)
-  local best
-  for _, hit in ipairs(Physics.cast({
-    origin = {x, fromY + 10, z}, direction = {0, -1, 0}, type = 3,
-    size = {width, 0.02, length}, orientation = {0, yaw, 0}, max_distance = 60,
-  }) or {}) do
-    local o = hit.hit_object
-    -- distance 0: the box started inside it, no point found
-    if o ~= nil and hit.distance > 0 and counts(o) and (best == nil or hit.point.y > best) then
-      best = hit.point.y
-    end
-  end
-  return best
-end
-
 -- Under the footprint, everything but the move's own tools and skip.
 local function surfaceUnder(x, z, fromY, skip, width, length, yaw)
-  return boxTop(x, z, fromY, width, length, yaw, function(o)
+  return boxTop(x, z, fromY + 10, width, length, yaw, function(o)
     return not skip[o] and not templateInfo.flyingStand.tools[o.getName()]
   end)
 end
@@ -180,7 +160,7 @@ end
 -- Lays the ruler towards (mx, mz), after the stand's heading if it is still
 -- at the start (A/E): then the heading is kept in the memo and the ring, with
 -- its arc lines, turns too. The line follows the ruler.
-local function poseRuler(ruler, w, mx, mz, py)
+local function poseRuler(ruler, w, mx, mz, held)
   local o = objectsFor(ruler, w)
   if alive(o.stand) then
     local p = o.stand.getPosition()
@@ -198,17 +178,17 @@ local function poseRuler(ruler, w, mx, mz, py)
     end
   end
   local x, z, yaw = flightRulerPose(w.bx, w.bz, w.heading, w.r + (w.gap or 0), w.arc, mx, mz)
-  -- its height like the movement templates' (Martin's call): held, the
-  -- height of the pointer (on a piece of terrain, on top of it; the rest of
-  -- it may pass through terrain, it is locked once dropped); otherwise where
-  -- it is. Never down into its own stand's prongs, which lie under its foot:
-  -- its collider slab and the prongs pushed each other, the held ruler
-  -- shaken and the stand knocked about (measured, seen by Martin).
-  local y = py and (py + (w.lift or 0)) or ruler.getPosition().y
-  if py and alive(o.stand) then
+  -- on top of the terrain it crosses (see !/ToolHeight). Held, never down into
+  -- its own stand's prongs either, which lie under its foot: its collider
+  -- slab and the prongs pushed each other, the held ruler shaken and the
+  -- stand knocked about (measured, seen by Martin).
+  local y = w.y
+  local ground = toolGround(x, z, yaw, w.len, RULER_WIDTH, w.y)
+  if ground ~= nil then y = math.max(y, ground + (w.lift or 0)) end
+  if held and alive(o.stand) then
     local q, half = math.rad(yaw), w.len / 2
     -- the stand alone (its attached prongs count as the stand)
-    local top = boxTop(x + half * math.sin(q), z + half * math.cos(q), y, RULER_WIDTH, w.len, yaw,
+    local top = boxTop(x + half * math.sin(q), z + half * math.cos(q), y + 10, RULER_WIDTH, w.len, yaw,
       function(obj) return obj == o.stand end)
     if top ~= nil then y = math.max(y, top + (w.lift or 0)) end
   end
@@ -263,7 +243,7 @@ end
 
 -- A ruler unlocked under an empty-handed pointer (to be picked up) is kept
 -- where it lies, every frame, until picked up or left: lying across terrain
--- (it takes the pointer's height, like the templates) or hit by a stand,
+-- or hit by a stand,
 -- physics threw it out (seen by Martin, the ruler left askew).
 function flightRulerHold(ruler, hovered)
   local p, yaw = ruler.getPosition(), flightRulerYaw(ruler)
@@ -293,7 +273,7 @@ end
 
 -- One step of a held ruler, after the pointer at p.
 local function followRuler(h, p)
-  poseRuler(h.obj, h.w, p.x, p.z, p.y)
+  poseRuler(h.obj, h.w, p.x, p.z, true)
 end
 
 -- prongsOf[stand guid] = a stand held during its move: {visual = its visual

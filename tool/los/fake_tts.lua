@@ -67,6 +67,8 @@ function fake.install(meshFiles, cardsSchema)
   -- (hudSet), the progress rule Global's UI.
   package.preload["!/Brain"] = function() end
   package.preload["!/Hud"] = function() end
+  package.preload["!/MiniInfo"] = function() end -- miniLeaderGUID, below
+  package.preload["!/ToolHeight"] = function() dofile("mod/src/includes/ToolHeight.ttslua") end
   hudSet = function(id, name, v) fake.ui[name == "text" and id or (id .. "." .. name)] = v end
   Brain = function() return {} end
   Global = {

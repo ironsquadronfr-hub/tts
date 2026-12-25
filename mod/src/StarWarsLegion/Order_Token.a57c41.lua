@@ -650,6 +650,12 @@ function moveUnit(isDeploy)
     -- locked, weightless and without gravity; the brain unlocks a half under
     -- an empty-handed pointer, and finds its partner and the base in its memo.
     local tpl = templateInfo.moveTemplate[unitData.selectedSpeed]
+    -- a half's length, the same for every base: from a small base to the joint
+    local halfLength = templateInfo.aStart.small[unitData.selectedSpeed] - baseFront("small")
+    local toolY = Brain().call("movementTemplateY", {
+        x = basePos.x - b, z = basePos.z - a, y = basePos.y,
+        aYaw = baseRot.y + 180, bYaw = baseRot.y, len = halfLength,
+    })
     local function templateData(name, bundle, rotY, scaleY)
         return {
             Name = "Custom_Assetbundle",
@@ -658,7 +664,7 @@ function moveUnit(isDeploy)
             Sticky = false,
             Rigidbody = {Mass = 0, Drag = 1000, AngularDrag = 1000, UseGravity = false},
             Transform = {
-                posX = basePos.x - b, posY = basePos.y, posZ = basePos.z - a,
+                posX = basePos.x - b, posY = toolY, posZ = basePos.z - a,
                 rotX = 0, rotY = rotY, rotZ = 0,
                 scaleX = 1, scaleY = scaleY, scaleZ = 1,
             },
@@ -688,6 +694,7 @@ function moveUnit(isDeploy)
         bx = basePos.x, bz = basePos.z,
         aStart = unitData.aStart + startOffset,
         fixed = fixedMove,
+        y = basePos.y, len = halfLength,
     })
     templateB.memo = JSON.encode({template = "B", partner = templateAGUID})
 

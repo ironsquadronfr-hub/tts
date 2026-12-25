@@ -1,0 +1,101 @@
+-- How high the move's tools lie: the movement templates (!/MoveTemplates) and
+-- the flight ruler (!/FlightMove).
+--
+-- They used to take the height of the base, then of the pointer: a tool
+-- crossing a building ended inside it, its joint out of reach of the pointer
+-- (reported by Maester, 25/12/2026). A tool now lies on top of the highest
+-- piece it crosses, and never below the height it starts from.
+
+require('!/MiniInfo')
+
+-- Game aids, by type or by name: tokens, rulers, templates, silhouettes,
+-- deployment and masking boundaries, the POI and height guides, smoke, a
+-- map's dust, fog or mist, and the table's leather. Shared with the line of
+-- sight.
+local AID_TYPES = {
+  Card = true, Deck = true, Die = true, Bag = true, Infinite = true,
+  Scripting = true, Hand = true, FogOfWar = true, Randomize = true, Layout = true,
+}
+local AID_NAMES = {
+  "token", "ruler", "template", "dice", "silhouette", "objective", "boundary",
+  "maximum move", "guide", "smoke", "dust", "fog", "mist", "[ambience]", "table trim",
+}
+
+function isGameAid(o)
+  if AID_TYPES[o.type] then return true end
+  local name = string.lower(o.getName() or "")
+  for _, word in ipairs(AID_NAMES) do
+    if string.find(name, word, 1, true) then return true end
+  end
+  return false
+end
+
+-- isAMini only marks leaders: the other minis carry their leader's GUID.
+function belongsToUnit(o)
+  return o.getVar("isAMini") == true or miniLeaderGUID(o) ~= nil
+end
+
+-- The top of what lies under a box footprint centred on (x, z), size
+-- {width, length} along yaw (local +Z = (sin yaw, cos yaw)), among the
+-- objects counts(o) accepts: a box swept down from fromY meets each object
+-- at its highest point under the footprint (measured; rays at a few points
+-- missed thin terrain in between). The height comes from the distance swept:
+-- hit.point is sometimes far below the table (measured 25/12/2026). nil if
+-- nothing.
+local BOX_HEIGHT = 0.02
+function boxTop(x, z, fromY, width, length, yaw, counts)
+  local best
+  for _, hit in ipairs(Physics.cast({
+    origin = {x, fromY, z}, direction = {0, -1, 0}, type = 3,
+    size = {width, BOX_HEIGHT, length}, orientation = {0, yaw, 0}, max_distance = 60,
+  }) or {}) do
+    local o = hit.hit_object
+    local top = fromY - BOX_HEIGHT / 2 - hit.distance
+    -- distance 0: the box started inside it, no point found
+    if o ~= nil and hit.distance > 0 and (best == nil or top > best) and counts(o) then
+      best = top
+    end
+  end
+  return best
+end
+
+-- What a tool lies on: the ground and the terrain, not the minis.
+local function carriesTool(o)
+  return not isGameAid(o) and not belongsToUnit(o) and not o.hasTag("FlyingStandProng")
+end
+
+-- From this far above the tool's lowest height: over the tallest buildings.
+local CAST_ABOVE = 30
+
+-- One long box misses some terrain meshes, short ones do not (measured on
+-- Bespin, 2448 poses: 16 missed with one box a half, 0 with four).
+local SECTION, MAX_SECTIONS = 0.65, 12
+
+-- The top of the pieces under a straight tool, from its foot (x, z) over
+-- length along yaw. nil if nothing.
+function toolGround(x, z, yaw, length, width, y)
+  local q, best = math.rad(yaw), nil
+  local count = math.min(MAX_SECTIONS, math.ceil(length / SECTION))
+  local section = length / count
+  for i = 1, count do
+    local d = (i - 0.5) * section
+    local top = boxTop(x + d * math.sin(q), z + d * math.cos(q), y + CAST_ABOVE, width, section, yaw, carriesTool)
+    if top ~= nil and (best == nil or top > best) then best = top end
+  end
+  return best
+end
+
+local TEMPLATE_WIDTH = 0.6
+local TEMPLATE_CLEARANCE = 0.05
+
+-- The height of a movement template: t = {x, z = the joint, aYaw, bYaw = the
+-- yaws of its halves, len = the length of a half, y = its lowest height}. A
+-- half lies from the joint along the opposite of its yaw.
+function movementTemplateY(t)
+  local y = t.y
+  for _, yaw in ipairs({t.aYaw, t.bYaw}) do
+    local top = toolGround(t.x, t.z, yaw + 180, t.len, TEMPLATE_WIDTH, t.y)
+    if top ~= nil then y = math.max(y, top + TEMPLATE_CLEARANCE) end
+  end
+  return y
+end

@@ -20,7 +20,8 @@
 --     and drags B along; B pivots on the joint, within 90 degrees of A.
 --
 -- Each half carries its wiring in its memo, written by the Order Token:
---   A: {template = "A", partner = <B guid>, bx, bz = base, aStart, fixed}
+--   A: {template = "A", partner = <B guid>, bx, bz = base, aStart, fixed,
+--       y = its lowest height, len = the length of a half (see !/ToolHeight)}
 --   B: {template = "B", partner = <A guid>}
 --   F: the flight ruler of a flying vehicle, driven by !/FlightMove: this
 --      file only calls its hooks (pick up, follow, drop).
@@ -135,14 +136,17 @@ local function follow(h)
   end
   if h.role == "A" then
     local x, z, yaw = moveTemplateAPose(h.bx, h.bz, h.aStart, p.x, p.z)
+    local bYaw = yaw + h.rotationDifference
+    local at = {x, movementTemplateY({x = x, z = z, aYaw = yaw, bYaw = bYaw, len = h.len, y = h.y}), z}
     h.obj.setRotation({0, yaw, 0})
-    h.obj.setPosition({x, p.y, z})
-    h.partner.setPosition({x, p.y, z})
-    h.partner.setRotation({0, yaw + h.rotationDifference, 0})
+    h.obj.setPosition(at)
+    h.partner.setPosition(at)
+    h.partner.setRotation({0, bYaw, 0})
   else
-    h.obj.setPosition({h.jx, p.y, h.jz})
-    h.partner.setPosition({h.jx, p.y, h.jz})
     h.lastYaw = moveTemplateBYaw(h.jx, h.jz, h.aYaw, h.lastYaw, p.x, p.z)
+    local at = {h.jx, movementTemplateY({x = h.jx, z = h.jz, aYaw = h.aYaw, bYaw = h.lastYaw, len = h.len, y = h.y}), h.jz}
+    h.obj.setPosition(at)
+    h.partner.setPosition(at)
     h.obj.setRotation({0, h.lastYaw, 0})
   end
   h.obj.setVelocity({0, 0, 0})
@@ -186,7 +190,11 @@ function moveTemplatesOnPickUp(color, obj)
   if partner == nil then
     return
   end
-  local h = {color = color, obj = obj, role = w.template, partner = partner}
+  local wA = w.template == "A" and w or wiring(partner)
+  if wA == nil then
+    return
+  end
+  local h = {color = color, obj = obj, role = w.template, partner = partner, y = wA.y, len = wA.len}
   if h.role == "A" then
     h.bx, h.bz, h.aStart = w.bx, w.bz, w.aStart
     h.rotationDifference = partner.getRotation().y - obj.getRotation().y
