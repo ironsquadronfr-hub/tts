@@ -15,6 +15,7 @@ require('!/FlightMove')
 require('!/Followers')
 require('!/MiniUpright')
 require('!/TableTools')
+require('!/SeatPromotion')
 require('!/ShellRelay')
 
 -- Must be spelled onSave: unlike onload, TTS has no all-lowercase alias for it,
@@ -31,6 +32,7 @@ function onSave()
     poiRecon = isPoiReconPlacement(),
     -- The chess clocks have no script of their own to keep their time.
     clockValues = tableToolsSaveClocks(),
+    seatPromotion = seatPromotionSave(),
   })
 end
 
@@ -126,6 +128,7 @@ function onload(saveData)
     -- function with the snapshot's state). Saves from before the key default
     -- to the mod's original overlays, as they always did.
     setOverlayOptionsFromSave(loadData.overlayOptions, loadData.overlays)
+    seatPromotionRestore(loadData.seatPromotion)
     -- Saves written before the welcome dialog was remembered have no such key,
     -- and those players expect to be greeted as they always were.
     initUI(loadData.welcome ~= false)

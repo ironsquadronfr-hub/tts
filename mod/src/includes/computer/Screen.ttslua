@@ -23,7 +23,7 @@ COMPUTER_ASSETS = {
   "tab_map", "tab_mission", "tab_setup", "tab_game", "tab_tools",
   "ring_thin", "board", "check",
   "icon_files", "icon_fitness", "icon_books", "icon_calculator", "icon_weather", "icon_translate",
-  "icon_camera", "icon_table",
+  "icon_camera", "icon_table", "icon_person",
   "faction_empire", "faction_rebel", "faction_republic", "faction_separatist", "faction_mercenary",
   "card_mask_portrait", "card_mask_landscape",
   "card_soft_tl", "card_soft_tr", "card_soft_br", "card_soft_bl",
@@ -300,7 +300,7 @@ local function flowKeyOf(id, mouse)
   local screenKeys = {src = true, page = true, masks = true, poiGuide = true, poiSnap = true,
     zoom = true, zoomGame = true, zoomClose = true, pick = true, pickSlot = true, pickPage = true, pickClose = true,
     zones = true, poiSpots = true, marker = true, rules = true, rulesDoc = true, rulesSend = true, rulesClose = true,
-    language = true, ambience = true, tableEdges = true, overlays = true, decksSpawn = true, decksClose = true,
+    language = true, ambience = true, tableEdges = true, promoteSeats = true, overlays = true, decksSpawn = true, decksClose = true,
     clocks = true, clocksClose = true, clockSet = true, clocksShow = true, clocksPause = true}
   -- end-of-round tools: while the game runs
   if name == "returnTokens" or name == "removeSuppression" then return "undo" end
@@ -309,13 +309,20 @@ local function flowKeyOf(id, mouse)
 end
 
 function onComputerKey(player, mouse, id)
+  local name, arg = id:match("^([^:]+):?(.*)$")
   local flowId = flowKeyOf(id, mouse)
-  if flowId and not allowed(player, flowId) then return end
-  if not flowId and not ComputerFlow.mayPress(seatedContext(), player.color, nil) then
+  if name == "promoteSeats" then
+    -- The host's own switch, seated or not: nobody else may hand out rights.
+    if not player.host then
+      player.broadcast("Only the host can change this.", {1, 0.8, 0.4})
+      return
+    end
+  elseif flowId then
+    if not allowed(player, flowId) then return end
+  elseif not ComputerFlow.mayPress(seatedContext(), player.color, nil) then
     player.broadcast("Only the seated players can use the computer.", {1, 0.8, 0.4})
     return
   end
-  local name, arg = id:match("^([^:]+):?(.*)$")
   local act = actions[id] or actions[name]
   local ok, err = pcall(function()
     if act then

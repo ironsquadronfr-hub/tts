@@ -286,6 +286,12 @@ actions["overlays"] = function(name)
   end
 end
 
+-- PROMOTE PLAYERS: whoever takes the Red or Blue seat gets the promoted rights
+-- (includes/SeatPromotion). The host's switch only: see onComputerKey.
+actions["promoteSeats"] = function()
+  Brain().call("toggleSeatPromotion")
+end
+
 function computerNewTools()
   return {language = "en", ambienceOff = false}
 end
@@ -303,6 +309,7 @@ function computerToolsModel()
     end
     return mine
   end)
+  local _, promote = pcall(function() return Brain().call("seatPromotionOn") end)
   local lect = view.rules and view.rules.lecterns
   local docs = {}
   for i, doc in ipairs(RULES_LIBRARY or {}) do docs[i] = doc.title end
@@ -310,6 +317,7 @@ function computerToolsModel()
     language = game.tools.language,
     ambienceOff = game.tools.ambienceOff,
     tableEdges = game.tools.tableEdges,
+    promoteSeats = promote == true,
     overlayOptions = ok and type(options) == "table" and options or {},
     rules = view.rules and {doc = view.rules.doc, docs = docs, lecterns = lect} or nil,
     decks = view.decks,

@@ -1,6 +1,6 @@
 -- 5 TOOLS: the mockup 5-tools.
 --
--- model.tools = {language = "en"|"fr", ambienceOff, tableEdges = nil|"leather"|"worn", overlayOptions = {rangeHalf, tokenHalf,
+-- model.tools = {language = "en"|"fr", ambienceOff, tableEdges = nil|"leather"|"worn", promoteSeats, overlayOptions = {rangeHalf, tokenHalf,
 --   bigCohesion, followCohesion, multiRange}, rules = nil | {doc, docs = {titles}, lecterns = {held}},
 --   decks = nil | {factions, units = {faction = n}, upgrades, commands, battle, total},
 --   clocks = nil | {Blue = seconds, Red = seconds, shown}}
@@ -139,6 +139,8 @@ function ComputerViews.tools(b, model)
     {"icon_table", "Table edges", "Strips by the mat: " .. (t.tableEdges == "worn" and "worn leather" or t.tableEdges and "black leather" or "blue glass"),
       {new = true, id = "tableEdges", on = t.tableEdges ~= nil,
       tooltip = "Covers the blue glass strips between the mat and the minis: black leather, then worn leather, then the glass again"}},
+    {"icon_person", "Promote players", "Red and Blue seats: " .. (t.promoteSeats and "on" or "off"), {new = true, id = "promoteSeats", on = t.promoteSeats,
+      tooltip = "Host only. Whoever takes the Red or Blue seat is promoted, to copy and paste under TTS 2; off, or leaving the seat, takes it back"}},
   }
   for i, ti in ipairs(tiles) do
     local x0 = 44 + ((i - 1) % cols) * (tw + gap)

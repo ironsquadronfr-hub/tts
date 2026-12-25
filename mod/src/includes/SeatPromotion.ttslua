@@ -1,0 +1,80 @@
+-- Promotes whoever takes the Red or the Blue seat (the brain only).
+--
+-- Why: TTS 2.0 keeps copy, paste and more from players who are not promoted.
+-- The rights go with the seat: leaving it, or the host switching this off
+-- (computer, TOOLS), takes them back from the players the mod promoted. A
+-- player the host promoted by hand is never touched.
+--
+-- Player.promote() is a toggle: always look at player.promoted first.
+
+local PROMOTED_SEATS = {Red = true, Blue = true}
+local promotionOn = true
+-- steam_id -> true: the players this module promoted. Only their seats go in
+-- the save, never their ids.
+local promotedHere = {}
+local pending = false
+
+local function syncPromotions()
+  pending = false
+  for _, player in ipairs(Player.getPlayers()) do
+    local id = player.steam_id
+    if not player.host then
+      if promotionOn and PROMOTED_SEATS[player.color] then
+        if not promotedHere[id] and not player.promoted then
+          promotedHere[id] = true
+          player.promote()
+          printToAll(player.steam_name .. " is promoted (" .. player.color .. " seat).", {0.8, 0.8, 0.8})
+        end
+      elseif promotedHere[id] then
+        promotedHere[id] = nil
+        if player.promoted then player.promote() end
+      end
+    end
+  end
+end
+
+-- Changing seats goes through Grey: one look once the player has settled.
+local function schedulePromotions()
+  if pending then return end
+  pending = true
+  Wait.time(syncPromotions, 0.5)
+end
+
+function onPlayerChangeColor()
+  schedulePromotions()
+end
+
+-- Back at the table, they start from what TTS gives them.
+function onPlayerDisconnect(player)
+  promotedHere[player.steam_id] = nil
+end
+
+function seatPromotionOn()
+  return promotionOn
+end
+
+function toggleSeatPromotion()
+  promotionOn = not promotionOn
+  schedulePromotions()
+end
+
+function seatPromotionSave()
+  local seats = {}
+  for _, player in ipairs(Player.getPlayers()) do
+    if promotedHere[player.steam_id] then seats[player.color] = true end
+  end
+  return {off = not promotionOn, seats = seats}
+end
+
+-- saved: nil for a new table, or a save from before this module.
+function seatPromotionRestore(saved)
+  saved = saved or {}
+  promotionOn = not saved.off
+  local seats = saved.seats or {}
+  for _, player in ipairs(Player.getPlayers()) do
+    if seats[player.color] and player.promoted and not player.host then
+      promotedHere[player.steam_id] = true
+    end
+  end
+  schedulePromotions()
+end

@@ -15,6 +15,8 @@ WELCOME_INTRO = "Welcome to Star Wars: Legion for TTS, [b]v10.0.0-beta[/b].\n\n"
   .. " and chooses Stable. This clears the table."
 WELCOME_CHANGES_SINCE = "(Since last Beta)"
 WELCOME_CHANGES = {
+  "Add: Whoever takes the Red or Blue seat is promoted, to copy and paste under TTS 2.0"
+    .. " (computer, Tools: the host can turn it off)",
   "Add: New miniatures by TsoullRayan: Luke, Leia, Han, Chewbacca, Han & Chewie, Ahsoka (Fulcrum),"
     .. " Obi-Wan, Grievous, Ventress, Captain Rex, ARC Troopers, Wookiee Warriors and their heavy weapons,"
     .. " Wookiee Chieftain",
